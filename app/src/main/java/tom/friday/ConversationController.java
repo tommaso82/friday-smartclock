@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 /**
  * One conversation worker per persistent recorder. The wake/PCM worker is
  * never blocked by Gemini, its tools, or playback. The FrameBus is a lease:
- * loss of capture epoch/mute/policy revokes it and cancels the Live client.
+ * capture loss revokes PCM; hard policy/mute/stop also cancel transport.
  */
 final class ConversationController {
     private final Context context;
@@ -17,6 +17,7 @@ final class ConversationController {
     private final BooleanSupplier manual;
     private final FrameBus bus=new FrameBus();
     private volatile boolean busy,closed;
+    private boolean hardInvalidated;
     private volatile long lastEndNs;
     private GeminiLiveClient client;
     private Thread worker;
@@ -34,7 +35,7 @@ final class ConversationController {
         final long token=bus.open(epoch,acceptedNs);
         final GeminiLiveClient next=new GeminiLiveClient(context,FridayPrefs.key(context),
                 FridayPrefs.model(context),listener,FridayPrefs.timed(context),bus,token);
-        client=next;busy=true;
+        client=next;busy=true;hardInvalidated=false;
         emit("persistent_session_begin token="+token+" epoch="+epoch+" activation="+activation);
         worker=new Thread(()->{
             long start=SystemClock.elapsedRealtime();
@@ -57,15 +58,30 @@ final class ConversationController {
         bus.offer(frame,epoch,captureNs,enqueueNs,anchored);
     }
     synchronized void invalidate(String reason){
-        bus.invalidate(reason);
+        hardInvalidated=true;bus.invalidate(reason);
         if(client!=null)client.cancel();
     }
+    synchronized void onCaptureDiscontinuity(String reason){
+        boolean wasCollecting=bus.invalidateSoft(reason);
+        if(wasCollecting&&client!=null)client.cancel();
+    }
     void shutdown(){
-        Thread t;
-        synchronized(this){closed=true;invalidate("capture_closed");t=worker;}
-        if(t!=null&&t!=Thread.currentThread()){
-            try{t.join(16000);}catch(InterruptedException e){Thread.currentThread().interrupt();}
-            if(t.isAlive())emit("persistent_session_stop_timeout");
+        Thread t;boolean drain;
+        synchronized(this){
+            closed=true;t=worker;
+            drain=!hardInvalidated&&busy&&!bus.collecting();
+            if(drain)onCaptureDiscontinuity("capture_closed");
+            else invalidate("capture_closed");
         }
+        if(t==null||t==Thread.currentThread())return;
+        try{
+            if(drain)t.join(8000);
+            synchronized(this){if(t.isAlive()&&worker==t)invalidate("capture_closed");}
+            t.join(8000);
+        }catch(InterruptedException e){
+            synchronized(this){if(worker==t)invalidate("capture_closed");}
+            Thread.currentThread().interrupt();
+        }
+        if(t.isAlive())emit("persistent_session_stop_timeout");
     }
 }

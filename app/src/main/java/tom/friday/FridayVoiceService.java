@@ -23,6 +23,7 @@ public final class FridayVoiceService extends Service {
     private PowerManager.WakeLock lock;
     @Override public void onCreate(){
         super.onCreate();
+        RadioPlayer.INSTANCE.enable();
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Friday",NotificationManager.IMPORTANCE_LOW));
         startForeground(17,notification("Avvio assistente"));
@@ -149,6 +150,7 @@ public final class FridayVoiceService extends Service {
         stopped=true;running=false;status="Fermo";
         ConversationController p=persistent;if(p!=null)p.invalidate("service_stop");
         WakeWordListener w=wake;if(w!=null)w.stop();GeminiLiveClient v=voice;if(v!=null)v.cancel();
+        RadioPlayer.INSTANCE.shutdown();
         if(lock!=null&&lock.isHeld())lock.release();
         stopForeground(true);super.onDestroy();
     }

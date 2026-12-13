@@ -1,3 +1,18 @@
+# Friday standalone — 0.6.2-alpha
+
+Candidate versionCode 3, package tom.friday, release/0.6.2. Base 0.6.1 (7812e1b) merged fast-forward into main after green CI and owner-reported physical tests: D4, stop_ringing, Cast status/pause/resume/stop and web_search opt-in verified.
+
+- PCM chime 587.33 Hz / 880 Hz, 55 + 85 ms, 24 kHz mono 16-bit, 8 ms fades, 6720 byte transient array; MODE_STATIC AudioTrack released in finally. Playback latency/volume on Lenovo to verify.
+- Soft capture discontinuities revoke PCM. If collecting, cancel; after atomically ending capture, drain the pending response without requiring the PCM lease, then close without follow-up. Hard mute/stop/policy invalidation still cancels immediately. Flush final PCM before endTurn; shutdown allows up to 8 s grace for a completed capture then cancels if necessary.
+- Best-effort Cast auto-pause on PLAYING + pause bit, resume after focus release if not overridden by explicit pause/stop/play_radio. No persistent vendor callback. Native binder latency and actual pause/rearm are hardware-test items.
+- RadioPlayer is generation-scoped, uses native MediaPlayer and AUDIOFOCUS_GAIN, asynchronous prepare with 7 s latch timeout, no persistent idle worker. Voice suspension before connect; prepared radio deferred until response ends. Explicit pause/stop clears pending resume. After >15 s pause or a synchronous failed restart, reprepare; native asynchronous error clears player/focus. Service destruction invalidates session tokens and releases resources.
+- 17 owner-supplied HTTPS presets and name aliases. Radio Browser de1/at1, 2500 ms connect/read, 32 KiB cap, no cache. No model URL parameter. Validate URLs, all DNS addresses and observed redirects. Native MediaPlayer cannot enforce our resolver on subsequent network fetches, including HLS segments; arbitrary directory origins are deliberately rejected. Directory audio restricted to preset provider hosts, HLS to exact known preset URLs; cross-domain redirect header and cleartext disabled, not a complete SSRF sandbox. This is a conservative limitation of the requested native API, not a claim that arbitrary public radio URLs are safe.
+- 23 local tools (7 base, 16 timed). play_radio verified means prepared/deferred, not audio already heard. Successful play_radio closes after playback so it can start. Search stays opt-in. No new dependencies/permissions or audio-frame allocations.
+
+CI verifies offline tests and ARMv7 APK. Radio stream availability, prepare latency (including DNS/HTTP/native setup beyond the latch), actual focus timing and physical recovery remain to test. No raw station query or URLs in Friday diagnostic logs. Native system logs are outside Friday's control.
+
+## Previous checkpoint
+
 # Friday standalone — 0.6.1-alpha
 
 Candidate versionCode 2, package tom.friday. Based on standalone 0.6.0 (b34fd8b), whose CI passed. User reports D4 ACK arriving before persisted state and T3 stopping ringing timers/alarms on Lenovo.

@@ -42,4 +42,19 @@ public class FrameBusTest {
         long next=b.open(4,n);assertTrue(b.offer(pcm(2),4,n,n,false));
         b.invalidate("mute");assertFalse(b.poll(next,new FrameBus.Frame(),0));assertEquals(0,b.size());
     }
+    @Test public void softInvalidationDuringCaptureCancelsPcmLease()throws Exception{
+        FrameBus b=new FrameBus(4);long n=System.nanoTime(),t=b.open(4,n);
+        assertTrue(b.collecting());assertTrue(b.offer(pcm(3),4,n,n,false));
+        assertTrue(b.invalidateSoft("stale_pcm"));
+        assertFalse(b.collecting());assertFalse(b.valid(t));assertEquals(0,b.size());
+        assertFalse(b.poll(t,new FrameBus.Frame(),0));assertFalse(b.endTurn(t));
+        assertFalse(b.invalidateSoft("capture_closed"));assertEquals("stale_pcm",b.reason());
+    }
+    @Test public void softInvalidationAfterCaptureDisallowsFollowUpWithoutCollecting(){
+        FrameBus b=new FrameBus(4);long n=System.nanoTime(),t=b.open(4,n);
+        assertTrue(b.endTurn(t));assertTrue(b.valid(t));assertFalse(b.collecting());
+        assertFalse(b.invalidateSoft("repeated_discontinuity"));
+        assertFalse(b.valid(t));b.resume(t,n+1);
+        assertFalse(b.collecting());assertFalse(b.offer(pcm(1),4,n+2,n,false));
+    }
 }

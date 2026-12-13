@@ -45,8 +45,15 @@ final class FrameBus {
     synchronized void resume(long token,long notBeforeNs){
         if(valid(token)){watermark=Math.max(watermark,notBeforeNs);collecting=true;}
     }
-    synchronized void endTurn(long token){
-        if(valid(token)){collecting=false;clear();notifyAll();}
+    synchronized boolean endTurn(long token){
+        if(!valid(token))return false;
+        collecting=false;clear();notifyAll();return true;
+    }
+    synchronized boolean collecting(){return collecting;}
+    synchronized boolean invalidateSoft(String why){
+        boolean wasCollecting=collecting;
+        invalidate(why);
+        return wasCollecting;
     }
     synchronized void close(long token){
         if(valid(token))invalidate("closed");

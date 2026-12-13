@@ -26,10 +26,12 @@ final class DeviceTools {
                 .put("percent",prop("INTEGER","Percentuale 0-100")),"percent"));
         a.put(function("set_auto_brightness","Attiva o disattiva la luminosità automatica, richiede autorizzazione WRITE_SETTINGS",new JSONObject()
                 .put("enabled",prop("BOOLEAN","Luminosità automatica attiva")),"enabled"));
-        a.put(function("get_media_status","Leggi lo stato della riproduzione o app Cast già attiva",new JSONObject()));
-        a.put(function("control_media","Controlla solo una riproduzione o app Cast già attiva",new JSONObject()
+        a.put(function("get_media_status","Leggi lo stato della radio interna Friday o della riproduzione Cast già attiva",new JSONObject()));
+        a.put(function("control_media","Controlla la radio interna o una riproduzione Cast già attiva",new JSONObject()
                 .put("action",prop("STRING","Azione media").put("enum",new JSONArray().put("pause").put("resume").put("stop").put("next").put("previous").put("seek")))
                 .put("position_seconds",prop("NUMBER","Posizione finita non negativa, obbligatoria per seek")),"action"));
+        a.put(function("play_radio","Avvia una stazione radio in streaming tramite il player interno di Friday. Indica soltanto il nome della stazione, mai un URL",new JSONObject()
+                .put("station",prop("STRING","Nome radio, es. Radio 105, Rai Radio 1, Radio Deejay o jazz")),"station"));
         if(timed){
             a.put(function("list_events","Leggi sveglie e timer originali. I riferimenti sono opachi",new JSONObject()));
             a.put(function("create_alarm","Crea una sveglia singola futura; data ISO opzionale, altrimenti prossima occorrenza locale",new JSONObject().put("hour",prop("INTEGER","0-23")).put("minute",prop("INTEGER","0-59")).put("date",prop("STRING","YYYY-MM-DD, opzionale")),"hour","minute"));
@@ -64,7 +66,7 @@ final class DeviceTools {
         return Math.round(percent*255f/100f);
     }
     static String brightnessMode(int mode){return mode==1?"auto":mode==0?"manual":"unknown";}
-    JSONObject execute(String name,JSONObject args){
+    JSONObject execute(String name,JSONObject args,long radioToken){
         JSONObject a=args==null?new JSONObject():args;
         try{
             switch(name){
@@ -112,8 +114,20 @@ final class DeviceTools {
                         return outcome("verified","Modalità luminosità riletta").put("enabled",enabled);
                     return outcome("unknown","Modalità luminosità non verificata; non ripetere automaticamente");
                 }
-                case "get_media_status":return CastMedia.get(ctx);
-                case "control_media":return CastMedia.control(ctx,a);
+                case "get_media_status":
+                    return RadioPlayer.INSTANCE.active()?RadioPlayer.INSTANCE.status():CastMedia.get(ctx).put("source","cast");
+                case "control_media":
+                    return RadioPlayer.INSTANCE.active()?RadioPlayer.INSTANCE.control(CastMedia.action(a),radioToken):CastMedia.control(ctx,a).put("source","cast");
+                case "play_radio":{
+                    Object value=a.opt("station");if(!(value instanceof String)||a.has("url"))throw new IllegalArgumentException("station");
+                    long start=SystemClock.elapsedRealtime();
+                    RadioCatalog.Station station=RadioCatalog.find((String)value);
+                    if(station==null)return outcome("rejected","Nessuna stazione compatibile e sicura trovata");
+                    boolean prepared=RadioPlayer.INSTANCE.play(ctx,station,true,radioToken);
+                    android.util.Log.i("Friday","radio_state="+(prepared?"SUSPENDED_FOR_VOICE":"IDLE")+" source="+station.source+" elapsed_ms="+(SystemClock.elapsedRealtime()-start));
+                    return prepared?outcome("verified","Radio pronta; la riproduzione inizierà dopo la risposta").put("source","friday_radio").put("station_name",station.name):
+                            outcome("unknown","Preparazione radio non verificata; non ripetere automaticamente");
+                }
                 case "list_events":case "create_alarm":case "create_recurring_alarm":case "edit_alarm":case "enable_alarm":case "disable_alarm":case "delete_alarm":case "pause_timer":case "resume_timer":case "delete_timer":
                 case "skip_next_alarm":case "snooze_alarm":case "stop_ringing":case "create_timer":case "add_time_to_timer":case "reset_timer":
                     if(!timed)return outcome("rejected","Bridge sperimentale disattivato");

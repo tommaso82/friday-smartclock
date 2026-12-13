@@ -67,7 +67,7 @@ final class TurnPolicy {
     static Decision initial(boolean playCue){
         return new Decision(FollowUpMode.EXPECT_REPLY,12_000,playCue,"initial");
     }
-    private static Decision complete(String reason){
+    static Decision complete(String reason){
         return new Decision(FollowUpMode.COMPLETE,0,false,reason);
     }
     private boolean allowReopen(long nowMs){
@@ -107,7 +107,7 @@ final class TurnPolicy {
             case "pause_timer":case "resume_timer":case "delete_timer":
             case "set_brightness":case "set_auto_brightness":case "skip_next_alarm":
             case "snooze_alarm":case "stop_ringing":case "create_timer":
-            case "add_time_to_timer":case "reset_timer":case "control_media":return true;
+            case "add_time_to_timer":case "reset_timer":case "control_media":case "play_radio":return true;
             default:return false;
         }
     }

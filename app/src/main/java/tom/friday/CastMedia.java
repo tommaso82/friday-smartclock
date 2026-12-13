@@ -101,6 +101,22 @@ final class CastMedia {
         }
     }
     private static Status status(NativeBinding b)throws Exception{return new Status(read(b,6),read(b,7));}
+    static boolean suspendForVoice(Context ctx){
+        try(NativeBinding b=NativeBinding.cast(ctx)){
+            Status s=status(b);
+            return "PLAYING".equals(s.playerState)&&(s.commands&CastParcel.PAUSE)!=0&&b.bool(NativeBinding.CAST,9);
+        }catch(Exception ignored){return false;}
+    }
+    static void resumeAfterVoice(Context ctx){
+        try(NativeBinding b=NativeBinding.cast(ctx)){
+            if("PAUSED".equals(status(b).playerState))b.bool(NativeBinding.CAST,10);
+        }catch(Exception ignored){}
+    }
+    static void stopForRadio(Context ctx){
+        try(NativeBinding b=NativeBinding.cast(ctx)){
+            if(status(b).active())b.call(NativeBinding.CAST,11,null);
+        }catch(Exception ignored){}
+    }
     static JSONObject get(Context ctx)throws Exception{
         try(NativeBinding b=NativeBinding.cast(ctx)){
             Status s=status(b);

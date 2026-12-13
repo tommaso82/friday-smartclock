@@ -83,7 +83,15 @@ final class RealtimeWakeCapture {
     private boolean active(){return !closing&&!muted&&!stopped.getAsBoolean()&&failure==null;}
     private void emit(String line){if(log!=null)log.accept(line);}
     private boolean rateValid(){return rateValidated&&(conversation==null||validatedGeneration==rateGeneration);}
-    private void invalidateConversation(String reason){if(conversation!=null)conversation.invalidate(reason);}
+    private void invalidateConversation(String reason){
+        if(conversation==null)return;
+        switch(reason){
+            case "stale_pcm":case "persistent_stale_pcm":case "pcm_discontinuity":case "capture_epoch":
+            case "capture_unavailable":case "timestamp_drift":case "repeated_discontinuity":
+            case "capture_closed":conversation.onCaptureDiscontinuity(reason);break;
+            default:conversation.invalidate(reason);
+        }
+    }
     private void invalidateQueue(String reason){queue.invalidate();invalidateConversation(reason);}
     private void discard(WakeBlockQueue.Block b){queue.discard(b);invalidateConversation("stale_pcm");}
     private void fail(String reason){if(failure==null)failure=reason;queue.close();invalidateConversation(reason);}
@@ -151,7 +159,11 @@ final class RealtimeWakeCapture {
             emit("realtime_error "+e.getClass().getSimpleName()+" reason="+e.getMessage());
             throw e;
         } finally {
-            closing=true;queue.close();invalidateConversation("capture_closed");
+            closing=true;queue.close();
+            if(conversation!=null){
+                if(muted||stopped.getAsBoolean())conversation.invalidate(muted?"mute":"service_stop");
+                else conversation.onCaptureDiscontinuity("capture_closed");
+            }
             if(muteReceiver!=null)try{context.unregisterReceiver(muteReceiver);}catch(RuntimeException ignored){}
             // The caller, not the UI thread, stops the blocking reader.
             if(recorder!=null)try{recorder.stop();}catch(RuntimeException ignored){}
