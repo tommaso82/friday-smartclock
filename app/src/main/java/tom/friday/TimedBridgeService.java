@@ -65,6 +65,17 @@ public final class TimedBridgeService extends Service {
         final List<TimedProtocol.Event> alarms,timers;
         Snapshot(List<TimedProtocol.Event> a,List<TimedProtocol.Event> t){alarms=a;timers=t;}
     }
+    // Injectable readback and delay for deterministic JVM coverage; no mutation callback.
+    interface Readback<T>{T read()throws Exception;}
+    interface Delay{void waitMs(long milliseconds);}
+    static <T> T pollReadOnly(Readback<T> readback,Delay delay)throws Exception{
+        for(int ms:new int[]{0,120,250}){
+            if(ms>0)delay.waitMs(ms);
+            T result=readback.read();
+            if(result!=null)return result;
+        }
+        return null;
+    }
     private static final class Operations{
         final NativeBinding core;final Callback cb;long last=0;
         Operations(NativeBinding b,Callback c){core=b;cb=c;}
@@ -122,12 +133,8 @@ public final class TimedBridgeService extends Service {
         // A non-null result is terminal, including ambiguous/unknown.
         interface SnapshotCheck { JSONObject check(Snapshot snapshot)throws Exception; }
         JSONObject verifyReadOnly(boolean ack,SnapshotCheck check)throws Exception{
-            for(int delay:new int[]{0,120,250}){
-                if(delay>0)SystemClock.sleep(delay);
-                JSONObject result=check.check(list());
-                if(result!=null)return result;
-            }
-            return unknown().put("ack",ack);
+            JSONObject result=pollReadOnly(()->check.check(list()),SystemClock::sleep);
+            return result!=null?result:unknown().put("ack",ack);
         }
         static int firingCount(Snapshot s){
             int count=0;

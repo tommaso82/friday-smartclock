@@ -188,4 +188,21 @@ public class NativeAlarmScheduleTest {
         assertTrue(TimedProtocol.timerResetVerified(timerSnapshot(1,120000,now+45000),running,now));
         assertFalse(TimedProtocol.timerResetVerified(paused,timerSnapshot(1,120000,now+45000),now));
     }
+    @Test public void readbackStopsImmediatelyOnTerminalResult()throws Exception{
+        java.util.List<Long> pauses=new java.util.ArrayList<>();
+        int[] reads={0};
+        String result=TimedBridgeService.pollReadOnly(()->{reads[0]++;return "verified";},pauses::add);
+        assertEquals("verified",result);assertEquals(1,reads[0]);assertTrue(pauses.isEmpty());
+        result=TimedBridgeService.pollReadOnly(()->{reads[0]++;return "ambiguous";},pauses::add);
+        assertEquals("ambiguous",result);assertEquals(2,reads[0]);assertTrue(pauses.isEmpty());
+    }
+    @Test public void readbackWaitsOnlyForPendingSnapshots()throws Exception{
+        java.util.List<Long> pauses=new java.util.ArrayList<>();int[] reads={0};
+        String result=TimedBridgeService.pollReadOnly(()->++reads[0]==3?"verified":null,pauses::add);
+        assertEquals("verified",result);assertEquals(3,reads[0]);
+        assertEquals(java.util.Arrays.asList(120L,250L),pauses);
+        pauses.clear();reads[0]=0;
+        assertNull(TimedBridgeService.pollReadOnly(()->{reads[0]++;return null;},pauses::add));
+        assertEquals(3,reads[0]);assertEquals(java.util.Arrays.asList(120L,250L),pauses);
+    }
 }

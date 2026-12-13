@@ -2,12 +2,13 @@
 
 Friday is an independent Italian-language voice assistant for the **Lenovo Smart Clock 2** (CD-24502F, MT8167, Android 10, ARMv7, 1 GB RAM). It preserves the stock clock and uses Gemini Live to understand requests, local wake-word detection and supported device interfaces to execute them. It is an experimental sideloaded application, not an official Google or Lenovo product.
 
-**0.6.0-alpha · tom.friday · versionCode 1**
+**0.6.1-alpha · tom.friday · versionCode 2**
 
 - Local Hey Friday, Okay Nabu and Hey Jarvis wake words; persistent shared microphone and WebRTC VAD.
 - Gemini Live audio, natural conversation with bounded follow-ups and no transcript/PCM logging.
-- Four base tools (device status, volume, manual and automatic brightness) and sixteen experimental native alarm/timer tools, enabled explicitly in settings.
-- No Home Assistant dashboard, music integration or Helios UI. No Google text-query fallback. No proprietary binaries in the repository.
+- Six base tools (device status, volume, manual and automatic brightness, Cast status and controls for existing playback) and sixteen experimental native alarm/timer tools, enabled explicitly in settings.
+- Optional Gemini Live Google Search (enabled by default, model/account quota permitting); grounding metadata discarded locally.
+- No Home Assistant dashboard or Helios UI. No Cast media launch. No Google text-query fallback. No proprietary binaries in the repository.
 
 ## Install
 
