@@ -57,4 +57,31 @@ public class FrameBusTest {
         assertFalse(b.valid(t));b.resume(t,n+1);
         assertFalse(b.collecting());assertFalse(b.offer(pcm(1),4,n+2,n,false));
     }
+    @Test public void resetTurnDropsAllPreCuePcmAndAdvancesWatermark()throws Exception{
+        FrameBus b=new FrameBus(4);long n=System.nanoTime(),t=b.open(8,n);
+        assertTrue(b.offer(pcm(1),8,n,n,false));
+        assertTrue(b.offer(pcm(2),8,n+1,n,false));
+        b.pause(t);
+        assertFalse(b.offer(pcm(3),8,n+2,n,false));
+        b.resetTurn(t,n+10);
+        assertTrue(b.valid(t));assertTrue(b.collecting());assertEquals(0,b.size());
+        assertFalse(b.offer(pcm(4),8,n+9,n,false));
+        assertTrue(b.offer(pcm(5),8,n+10,n,false));
+        FrameBus.Frame f=new FrameBus.Frame();assertTrue(b.poll(t,f,0));
+        assertEquals(5,f.pcm[0]);assertFalse(b.poll(t,f,0));
+        b.resetTurn(t,n+5); // watermark never goes backwards
+        assertFalse(b.offer(pcm(6),8,n+9,n,false));
+        assertTrue(b.offer(pcm(7),8,n+11,n,false));
+    }
+    @Test public void resetTurnNeverReopensInvalidOrOtherLease()throws Exception{
+        FrameBus b=new FrameBus(4);long n=System.nanoTime(),old=b.open(8,n);
+        b.invalidateSoft("stale_pcm");b.resetTurn(old,n+1);
+        assertFalse(b.valid(old));assertFalse(b.collecting());
+        long next=b.open(9,n+2);
+        assertTrue(b.offer(pcm(8),9,n+2,n,false));
+        b.pause(next);b.resetTurn(old,n+100);
+        assertFalse(b.collecting());assertEquals(1,b.size());
+        b.resetTurn(next,n+3);assertTrue(b.collecting());assertEquals(0,b.size());
+        assertTrue(b.offer(pcm(9),9,n+3,n,false));
+    }
 }

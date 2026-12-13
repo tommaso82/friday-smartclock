@@ -45,6 +45,12 @@ final class FrameBus {
     synchronized void resume(long token,long notBeforeNs){
         if(valid(token)){watermark=Math.max(watermark,notBeforeNs);collecting=true;}
     }
+    // Start clean after the initial cue/echo guard, unlike resume which preserves prehistory.
+    synchronized void resetTurn(long token,long notBeforeNs){
+        if(valid(token)){
+            clear();watermark=Math.max(watermark,notBeforeNs);collecting=true;notifyAll();
+        }
+    }
     synchronized boolean endTurn(long token){
         if(!valid(token))return false;
         collecting=false;clear();notifyAll();return true;

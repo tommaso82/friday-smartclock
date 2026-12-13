@@ -110,7 +110,7 @@ final class RadioPlayer {
                 p.setOnCompletionListener(mp->{synchronized(this){if(player==mp&&generation==ticket)clear();}});
                 p.prepareAsync();
             }
-            boolean done=latch.await(7,TimeUnit.SECONDS);
+            boolean done=latch.await(10,TimeUnit.SECONDS);
             synchronized(this){
                 if(generation!=ticket||!enabled)return false;
                 ready=null;

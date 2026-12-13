@@ -106,11 +106,11 @@ final class CastMedia {
             Status s=status(b);
             boolean ok=false;
             try{
-                if(("PLAYING".equals(s.playerState)||"BUFFERING".equals(s.playerState))&&s.supports(CastParcel.PAUSE))
+                if(!Thread.currentThread().isInterrupted()&&("PLAYING".equals(s.playerState)||"BUFFERING".equals(s.playerState))&&s.supports(CastParcel.PAUSE))
                     ok=b.bool(NativeBinding.CAST,9);
                 return ok;
             }finally{
-                if(s.active()&&log!=null)log.accept("state="+s.playerState+" cmds="+s.commands+" paused="+ok);
+                if(s.active()&&log!=null)try{log.accept("state="+s.playerState+" cmds="+s.commands+" paused="+ok);}catch(RuntimeException ignored){}
             }
         }catch(Exception ignored){return false;}
     }

@@ -1,3 +1,15 @@
+# Friday standalone — 0.6.4-alpha
+
+Candidate versionCode 5, package tom.friday, release/0.6.4, based exactly on 0.6.3 (45062a96; green CI). Owner-reported device observations: connection delayed the cue by about 800 ms, the old 100 ms tail guard let cue echo trigger phantom turns, pre-cue PCM accumulated and synchronous Cast pause added 60–450 ms to startup.
+
+- Suspend internal radio and acquire exclusive focus before WebSocket connection or cue; focus denial aborts both. Two session-scoped helpers run Cast pause and (in persistent mode with cue enabled) the existing PCM cue concurrently with socket setup. Pause FrameBus before cue. After cue, 300 ms cancellable acoustic guard; after confirmed Cast pause, also wait until 200 ms past its completion. Reset the lease's queue and monotonically advance the capture watermark before collecting clean speech. Main waits for both helpers before capture; no duplicate cue. Cue-disabled persistent mode resets PCM after the Cast guard if pause was accepted, otherwise retains the approved history. Legacy recorder keeps its existing cue placement.
+- Helper joins are limited to 1000 ms during startup. Timeout/incomplete startup aborts rather than capturing contaminated audio. During final cleanup, interrupt helpers and join in 1000 ms steps before consuming the Cast result or releasing focus/resuming media. Synchronous Android Binder transactions cannot be forcibly timed out; if one stalls, final cleanup may exceed 1000 ms (and rearm is deferred), rather than losing ownership of a late pause. Interrupt is checked before sending the pause request. Explicit pause/stop/play_radio overrides remain intact. No persistent helper threads.
+- Initial/EXPECT_REPLY local VAD now requires 10 voiced frames within 15 (100 ms voiced evidence in 150 ms, not necessarily consecutive) and 80 consecutive quiet frames for end. CONTINUE remains 14/25 and 70 quiet. No changes to native VAD, wake model, FIR, transcript policy or existing PCM limits.
+- RadioPlayer prepareAsync latch timeout 10 s instead of 7 s; fast streams return immediately on completion. RadioCatalog User-Agent FridaySmartClock/0.6.4. No change to network security policy.
+- Tests: resetTurn clears pre-cue PCM, rejects older capture timestamps and cannot reopen an invalid lease; VAD parameters and start/end boundaries checked. No new dependencies/permissions/C++/NDK changes. No raw titles/transcripts/credentials in new diagnostics. Physical measurements of cue timing, acoustic tails, Binder latency, false turns and slow radio streams still required.
+
+## Previous checkpoint
+
 # Friday standalone — 0.6.3-alpha
 
 Candidate versionCode 4, package tom.friday, release/0.6.3, based exactly on 0.6.2 (099e10f0). Owner reports scheduling spikes of 35–97 ms, wake overflow/reset cascades, seven preset CDN redirects blocked, and delayed Cast suspension.

@@ -136,8 +136,8 @@ public class TurnPolicyTest {
         TurnPolicy.Decision reply=p.decide(question(),0);
         TurnPolicy.Decision spontaneous=p.decide(discursive(),1);
         for(TurnPolicy.Decision d:new TurnPolicy.Decision[]{initial,reply}){
-            assertEquals(2,d.vadMode);assertEquals(12,d.startWindowFrames);
-            assertEquals(8,d.startVoicedFrames);assertEquals(90,d.endQuietFrames);
+            assertEquals(2,d.vadMode);assertEquals(15,d.startWindowFrames);
+            assertEquals(10,d.startVoicedFrames);assertEquals(80,d.endQuietFrames);
             assertEquals(20,d.leadFrames);assertEquals(30000,d.maxCaptureMs);
         }
         assertEquals(3,spontaneous.vadMode);assertEquals(25,spontaneous.startWindowFrames);
@@ -147,6 +147,15 @@ public class TurnPolicyTest {
         for(TurnPolicy.Decision d:new TurnPolicy.Decision[]{initial,reply,spontaneous}){
             assertEquals(250,d.postPlaybackGuardMs);assertEquals(300,d.onsetGraceMs);
         }
+    }
+    @Test public void replyGateRequiresTenVoicedFramesAndEndsAfterEightyQuiet(){
+        TurnPolicy.Decision d=TurnPolicy.initial(true);
+        SpeechTurnGate gate=new SpeechTurnGate(d.startWindowFrames,d.startVoicedFrames,d.endQuietFrames);
+        for(int i=0;i<9;i++)assertEquals(SpeechTurnGate.Event.WAIT,gate.step(true));
+        assertFalse(gate.started());
+        assertEquals(SpeechTurnGate.Event.START,gate.step(true));
+        for(int i=0;i<79;i++)assertEquals(SpeechTurnGate.Event.SPEECH,gate.step(false));
+        assertEquals(SpeechTurnGate.Event.END,gate.step(false));
     }
     @Test public void questionAndClosingExtraction(){
         TurnPolicy.TurnSignals q=transcript("A che"," ora?"," \u201d)  ");

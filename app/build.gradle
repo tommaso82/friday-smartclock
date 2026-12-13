@@ -14,8 +14,8 @@ android {
         applicationId 'tom.friday'
         minSdk 27
         targetSdk 29
-        versionCode 4
-        versionName '0.6.3-alpha'
+        versionCode 5
+        versionName '0.6.4-alpha'
     }
     testOptions { unitTests.returnDefaultValues = true }
     lint { disable 'ExpiredTargetSdkVersion' } // a sideloaded launcher for one Android 10 device, never Google Play; targetSdk stays 29 on purpose

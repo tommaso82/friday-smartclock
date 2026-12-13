@@ -37,9 +37,9 @@ final class TurnPolicy {
             this.mode=mode;listenWindowMs=window;this.playCue=playCue;this.reason=reason;
             boolean spontaneous=mode==FollowUpMode.CONTINUE;
             vadMode=spontaneous?3:2;
-            startWindowFrames=spontaneous?25:12;
-            startVoicedFrames=spontaneous?14:8;
-            endQuietFrames=spontaneous?70:90;
+            startWindowFrames=spontaneous?25:15;
+            startVoicedFrames=spontaneous?14:10;
+            endQuietFrames=spontaneous?70:80;
             leadFrames=spontaneous?30:20;
             maxCaptureMs=spontaneous?12_000:30_000;
             postPlaybackGuardMs=250;

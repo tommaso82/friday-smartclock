@@ -20,6 +20,8 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.net.ssl.SSLSocketFactory;
 
 /** One socket per conversation. Persistent mode consumes only authorized FrameBus PCM; legacy owns its recorder. */
@@ -126,6 +128,42 @@ final class GeminiLiveClient implements VoiceSession {
             }throw new IOException("Gemini timeout · "+phase);
         }
     }
+    private static final long CUE_GUARD_NS=300_000_000L,CAST_GUARD_NS=200_000_000L;
+    private static final long STARTUP_JOIN_MS=1000;
+    private boolean waitGuard(long untilNs)throws InterruptedException{
+        while(!cancelled){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+            long remaining=untilNs-System.nanoTime();
+            if(remaining<=0)return true;
+            Thread.sleep(Math.min(20,Math.max(1,TimeUnit.NANOSECONDS.toMillis(remaining))));
+        }
+        return false;
+    }
+    private static boolean joinStartup(Thread thread)throws InterruptedException{
+        if(thread==null)return true;
+        thread.join(STARTUP_JOIN_MS);
+        return !thread.isAlive();
+    }
+    // A synchronous vendor Binder call cannot be forcibly interrupted. Keep the session
+    // owned until the helper exits, even on an exceptional timeout, so no late pause or
+    // cue/reset can escape into the next session. Restore caller interruption after cleanup.
+    private boolean finishStartup(Thread cue,Thread cast){
+        boolean interrupted=Thread.interrupted();
+        boolean reported=false;
+        for(int i=0;i<2;i++){
+            Thread thread=i==0?cue:cast;
+            if(thread==null)continue;
+            while(thread.isAlive()){
+                try{
+                    thread.join(STARTUP_JOIN_MS);
+                    if(thread.isAlive()&&!reported){
+                        reported=true;try{event("startup_helper_wait","cleanup");}catch(RuntimeException ignored){}
+                    }
+                }catch(InterruptedException e){interrupted=true;thread.interrupt();}
+            }
+        }
+        return interrupted;
+    }
     @Override public void run(){
         if(cancelled)return;
         Socket socket=null;
@@ -136,12 +174,50 @@ final class GeminiLiveClient implements VoiceSession {
         AudioManager manager=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
         AudioManager.OnAudioFocusChangeListener focus=change->{if(change<0)cancel();};
         AudioFocusRequest focusRequest=null;
-        boolean focusAcquired=false;
+        boolean focusAcquired=false,cueHandled=false,castResultConsumed=false;
+        Thread castThread=null,cueThread=null;
+        AtomicBoolean castPaused=new AtomicBoolean(),cueReady=new AtomicBoolean(),startupClosing=new AtomicBoolean();
+        AtomicLong castDoneNs=new AtomicLong();
         sessionDeadline=SystemClock.elapsedRealtime()+SESSION_MS;
         try{
             radioVoiceToken=RadioPlayer.INSTANCE.suspendForVoice();
-            if(!RadioPlayer.INSTANCE.active())castAutoPaused=CastMedia.suspendForVoice(context,detail->event("cast_suspend",detail));
             if(cancelled)throw new IOException("Cancelled");
+            if(manager==null)throw new IOException("Audio focus unavailable");
+            focusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setOnAudioFocusChangeListener(focus).build();
+            focusAcquired=manager.requestAudioFocus(focusRequest)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            if(!focusAcquired)throw new IOException("Exclusive audio focus denied");
+            if(cancelled)throw new IOException("Cancelled");
+            if(shared!=null&&!shared.valid(sharedToken))throw new IOException("Audio lease lost · "+shared.reason());
+            if(shared!=null&&profile.playCue)shared.pause(sharedToken);
+            if(!RadioPlayer.INSTANCE.active()){
+                castThread=new Thread(()->{
+                    try{
+                        if(!cancelled&&!startupClosing.get())
+                            castPaused.set(CastMedia.suspendForVoice(context,detail->event("cast_suspend",detail)));
+                    }finally{castDoneNs.set(System.nanoTime());}
+                },"friday-cast-suspend");
+                castThread.start();
+            }
+            if(shared!=null&&profile.playCue){
+                final Thread pendingCast=castThread;
+                cueThread=new Thread(()->{
+                    try{
+                        if(cancelled||startupClosing.get())return;
+                        playListenCue();
+                        if(!waitGuard(System.nanoTime()+CUE_GUARD_NS)||!joinStartup(pendingCast))return;
+                        if(castPaused.get()&&!waitGuard(castDoneNs.get()+CAST_GUARD_NS))return;
+                        if(!cancelled&&!startupClosing.get()&&!Thread.currentThread().isInterrupted()){
+                            shared.resetTurn(sharedToken,System.nanoTime());
+                            cueReady.set(shared.valid(sharedToken));
+                        }
+                    }catch(InterruptedException e){Thread.currentThread().interrupt();}
+                    catch(RuntimeException ignored){}
+                },"friday-listen-cue");
+                cueThread.start();
+            }
             if(shared!=null)event("conversation_state","CONNECTING");
             state("Connessione a Gemini Live…");
             URI uri=URI.create("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="+URLEncoder.encode(key,"UTF-8"));
@@ -153,14 +229,18 @@ final class GeminiLiveClient implements VoiceSession {
             long setupDeadline=SystemClock.elapsedRealtime()+15000;
             while(!socket.next(setupDeadline,true).has("setupComplete")){}
             event("gemini_connected","model="+model+" voice="+voiceName+" web_search="+webSearch);
+            if(!joinStartup(cueThread)||!joinStartup(castThread))throw new IOException("Audio startup timeout");
+            castAutoPaused=castPaused.get();castResultConsumed=true;
+            if(cancelled)throw new IOException("Cancelled");
             socket.checkCapture();
-            if(manager==null)throw new IOException("Audio focus unavailable");
-            focusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
-                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    .setOnAudioFocusChangeListener(focus).build();
-            focusAcquired=manager.requestAudioFocus(focusRequest)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-            if(!focusAcquired)throw new IOException("Exclusive audio focus denied");
+            if(cueThread!=null){
+                if(!cueReady.get())throw new IOException("Audio startup incomplete");
+                cueHandled=true;
+            }else if(castAutoPaused){
+                if(!waitGuard(castDoneNs.get()+CAST_GUARD_NS))throw new IOException("Cancelled");
+                if(shared!=null)shared.resetTurn(sharedToken,System.nanoTime());
+            }
+            socket.checkCapture();
             for(int turn=0;turn<20&&!cancelled&&SystemClock.elapsedRealtime()<sessionDeadline;turn++){
                 if(turn>0&&(stopFollowUp||(shared!=null&&!shared.valid(sharedToken))))break;
                 phase="capture";
@@ -169,7 +249,7 @@ final class GeminiLiveClient implements VoiceSession {
                 socket.transcript.clear();
                 resetTurnTools();
                 pendingDecision=true;
-                JSONObject first=shared==null?capture(socket,turn>0,profile):captureShared(socket,turn>0,profile);
+                JSONObject first=shared==null?capture(socket,turn>0,profile):captureShared(socket,turn>0,profile,cueHandled);
                 if(first==null){
                     if(socket.emptyTurn||cancelled||stopFollowUp)
                         decideTurn(policy,userMode,turnSignals(socket,socket.emptyTurn,cancelled||stopFollowUp,isFollowUp));
@@ -188,6 +268,7 @@ final class GeminiLiveClient implements VoiceSession {
             }
             if(!cancelled&&shared==null)state("Pronto");
         }catch(Exception e){
+            if(e instanceof InterruptedException)Thread.currentThread().interrupt();
             if(pendingDecision&&socket!=null)
                 decideTurn(policy,userMode,turnSignals(socket,socket.emptyTurn,true,isFollowUp));
             // Do not log URI, API key, server payload or conversation contents.
@@ -198,20 +279,27 @@ final class GeminiLiveClient implements VoiceSession {
                 event("test_error","phase="+phase+" error="+detail);state("Gemini: "+detail);
             }
         }finally{
+            startupClosing.set(true);
+            if(cueThread!=null&&cueThread.isAlive())cueThread.interrupt();
+            if(castThread!=null&&castThread.isAlive())castThread.interrupt();
             try{
                 if(socket!=null){socket.transcript.clear();socket.close();}
             }finally{
+                boolean interrupted=finishStartup(cueThread,castThread);
+                if(!castResultConsumed)castAutoPaused=castPaused.get();
                 try{
-                    if(focusAcquired)manager.abandonAudioFocusRequest(focusRequest);
-                }finally{
                     try{
-                        try{if(castAutoPaused)CastMedia.resumeAfterVoice(context);}
-                        finally{RadioPlayer.INSTANCE.resumeAfterVoice(radioVoiceToken);}
+                        if(focusAcquired)manager.abandonAudioFocusRequest(focusRequest);
                     }finally{
-                        if(shared!=null)shared.endTurn(sharedToken);
-                        event("ready",shared==null?"microphone_off":"capture_persistent");
+                        try{
+                            try{if(castAutoPaused)CastMedia.resumeAfterVoice(context);}
+                            finally{RadioPlayer.INSTANCE.resumeAfterVoice(radioVoiceToken);}
+                        }finally{
+                            if(shared!=null)shared.endTurn(sharedToken);
+                            event("ready",shared==null?"microphone_off":"capture_persistent");
+                        }
                     }
-                }
+                }finally{if(interrupted)Thread.currentThread().interrupt();}
             }
         }
     }
@@ -366,18 +454,18 @@ final class GeminiLiveClient implements VoiceSession {
         }
         void clear(){java.util.Arrays.fill(bytes,(byte)0);used=0;}
     }
-    private JSONObject captureShared(Socket socket,boolean followUp,TurnPolicy.Decision profile) throws Exception{
+    private JSONObject captureShared(Socket socket,boolean followUp,TurnPolicy.Decision profile,boolean cueHandled) throws Exception{
         finish=false;
         if(followUp){
             if(stopFollowUp)return null;
             shared.resume(sharedToken,System.nanoTime()); // new turn, no playback PCM
         }
         socket.checkCapture();
-        if(profile.playCue){
+        if(profile.playCue&&!cueHandled){
             shared.pause(sharedToken);
             playListenCue();
-            SystemClock.sleep(100); // exclude cue tail; physical validation required
-            shared.resume(sharedToken,System.nanoTime());
+            if(!waitGuard(System.nanoTime()+CUE_GUARD_NS))return null;
+            shared.resetTurn(sharedToken,System.nanoTime());
         }
         socket.checkCapture();
         phase=followUp?"follow_up_wait":"wait_speech";
@@ -466,6 +554,7 @@ final class GeminiLiveClient implements VoiceSession {
         }
     }
     private void playListenCue(){
+        if(cancelled||Thread.currentThread().isInterrupted())return;
         final int volume=FridayPrefs.listenCueVolume(context);
         short[] pcm=ListenCue.pcm(volume);AudioTrack track=null;
         try{
@@ -476,13 +565,15 @@ final class GeminiLiveClient implements VoiceSession {
                     .setBufferSizeInBytes(pcm.length*2).setTransferMode(AudioTrack.MODE_STATIC).build();
             if(track.write(pcm,0,pcm.length,AudioTrack.WRITE_BLOCKING)!=pcm.length||track.getState()!=AudioTrack.STATE_INITIALIZED)
                 throw new IOException("cue unavailable");
+            if(cancelled||Thread.currentThread().isInterrupted())return;
             track.play();
             long until=SystemClock.elapsedRealtime()+500;
-            while(!cancelled&&(track.getPlaybackHeadPosition()&0xffffffffL)<pcm.length&&SystemClock.elapsedRealtime()<until)SystemClock.sleep(10);
-            if(!cancelled&&(track.getPlaybackHeadPosition()&0xffffffffL)>=pcm.length)
+            while(!cancelled&&!Thread.currentThread().isInterrupted()&&(track.getPlaybackHeadPosition()&0xffffffffL)<pcm.length&&SystemClock.elapsedRealtime()<until)Thread.sleep(10);
+            if(!cancelled&&!Thread.currentThread().isInterrupted()&&(track.getPlaybackHeadPosition()&0xffffffffL)>=pcm.length)
                 event("listen_cue","started=true duration_ms=140 volume="+volume);
             else event("listen_cue","unavailable");
-        }catch(Exception e){event("listen_cue","unavailable");}
+        }catch(InterruptedException e){Thread.currentThread().interrupt();}
+        catch(Exception e){event("listen_cue","unavailable");}
         finally{if(track!=null)track.release();}
     }
     private void handleTools(Socket socket,JSONObject call) throws Exception{
