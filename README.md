@@ -2,10 +2,10 @@
 
 Friday is an independent Italian-language voice assistant for the **Lenovo Smart Clock 2** (CD-24502F, MT8167, Android 10, ARMv7, 1 GB RAM). It preserves the stock clock and uses Gemini Live to understand requests, local wake-word detection and supported device interfaces to execute them. It is an experimental sideloaded application, not an official Google or Lenovo product.
 
-**0.6.4-alpha · tom.friday · versionCode 5**
+**0.6.5-alpha · tom.friday · versionCode 6**
 
 - Local Hey Friday, Okay Nabu and Hey Jarvis wake words; persistent shared microphone and WebRTC VAD, symmetric 181-tap Kaiser FIR and improved scheduling tolerance.
-- Gemini Live audio, exclusive transient audio focus before connection, immediate persistent-mode cue and parallel Cast suspension, echo guards and natural conversation with bounded follow-ups and no transcript/PCM logging.
+- Gemini Live audio, exclusive transient audio focus before connection, immediate persistent-mode cue and parallel Cast suspension, echo guards and natural conversation with bounded, configurable follow-ups (Essential, Natural, Continuous and optional wait/cap overrides) and no transcript/PCM logging. The persistent PCM queue allows up to 400 frames / 4 s.
 - Seven base tools (device status, volume, manual and automatic brightness, unified media status/control, play_radio) and sixteen experimental native alarm/timer tools, enabled explicitly in settings.
 - Optional Gemini Live Google Search (disabled by default; experimental, requires model/account support); grounding metadata discarded locally. On the tested gemini-3.1-flash-live-preview setup, enabling it caused WebSocket close 1011.
 - Direct HTTPS radio with 17 Italian presets, local MediaPlayer with a 10 s asynchronous preparation limit, voice suspension/resume; Radio Browser lookup for public HTTPS direct audio, with HLS restricted to trusted provider domains. No Home Assistant dashboard or Helios UI. No Cast media launch. No Google text-query fallback. No proprietary binaries in the repository.

@@ -84,4 +84,17 @@ public class FrameBusTest {
         b.resetTurn(next,n+3);assertTrue(b.collecting());assertEquals(0,b.size());
         assertTrue(b.offer(pcm(9),9,n+3,n,false));
     }
+    @Test public void coldStartupCapacityAcceptsFourSecondsAndStillFailsClosed()throws Exception{
+        FrameBus b=new FrameBus();long n=System.nanoTime(),t=b.open(10,n-3_000_000_000L);
+        short[] p=pcm(42);
+        assertEquals(400,FrameBus.CAPACITY);
+        assertEquals(4_000_000_000L,FrameBus.MAX_AGE_NS);
+        for(int i=0;i<400;i++)assertTrue(b.offer(p,10,n-3_000_000_000L,n-3_000_000_000L,false));
+        assertEquals(400,b.highWater());assertTrue(b.valid(t));
+        FrameBus.Frame f=new FrameBus.Frame();
+        assertTrue(b.poll(t,f,0));assertEquals(42,f.pcm[0]);
+        assertTrue(b.offer(p,10,n,n,false));
+        assertFalse(b.offer(p,10,n,n,false));
+        assertFalse(b.valid(t));assertEquals("live_overflow",b.reason());assertEquals(0,b.size());
+    }
 }

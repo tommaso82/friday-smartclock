@@ -106,7 +106,7 @@ final class RadioCatalog {
     private static HttpsURLConnection open(URI u)throws IOException{
         HttpsURLConnection c=(HttpsURLConnection)u.toURL().openConnection(Proxy.NO_PROXY);
         c.setInstanceFollowRedirects(false);c.setConnectTimeout(2500);c.setReadTimeout(2500);
-        c.setUseCaches(false);c.setRequestProperty("User-Agent","FridaySmartClock/0.6.4");
+        c.setUseCaches(false);c.setRequestProperty("User-Agent","FridaySmartClock/0.6.5");
         return c;
     }
     private static boolean redirect(int status){return status==301||status==302||status==303||status==307||status==308;}

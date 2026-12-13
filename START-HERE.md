@@ -1,3 +1,14 @@
+# Friday standalone — 0.6.5-alpha
+
+Candidate versionCode 6, package tom.friday, release/0.6.5, exact base 0.6.4 (7053f2a2; green CI). Owner observed a cold-start live_overflow while collecting speech during setup.
+
+- Modular follow-up presets: Essential continue off, reply 5 s, caps 0/2, sliding 6/60 s; Natural continue 4 s, reply 7 s, caps 3/4, sliding 8/90 s; Continuous continue 6 s, reply 10 s, caps 8/6, sliding 16/120 s. Caps are consecutive by mode; switching modes resets the other counter.
+- Three optional integer preferences (default -1, from preset): followup_reply_sec (4/6/8/10/12/15), followup_continue_sec (0/2/4/6/8/10), followup_max (2/4/6/8/12/15). Invalid values or types fall back to preset. A zero continue wait disables spontaneous follow-up, not real clarification questions. Explicit positive continue wait enables it even in Essential; without a max override Essential uses its restrictive reply cap of 2. Max override sets both enabled consecutive caps and enlarges the sliding capacity to at least that max, retaining its preset time window. UI below conversation mode, saved by Avvia / Parla ora and read at next session. Initial wait 12 s, VAD, guard, error/closure checks, 20-turn and 8-minute session limits remain unchanged.
+- FrameBus capacity 200 -> 400 slots (4 s; 128000 PCM bytes, +64000 bytes plus metadata). To make the extra queue usable without immediately failing live_stale, align MAX_AGE_NS to 4 s, also affecting the existing PcmPackets age check. Existing overflow, epoch, mute and stale fail-closed behavior retained. WebSocket connect/setup deadlines unchanged, so this buffers longer preambles but does not extend connection timeout.
+- Tests cover preset caps and windows, explicit overrides, invalid values, disabled/enabled continue, exact sliding boundaries, and expanded queue capacity with stale/overflow protection. No C++/NDK, Manifest, dependency, wake, FIR, Cast or radio playback changes. RadioCatalog User-Agent FridaySmartClock/0.6.5. Physical follow-up timing and cold-start memory/latency still to test.
+
+## Previous checkpoint
+
 # Friday standalone — 0.6.4-alpha
 
 Candidate versionCode 5, package tom.friday, release/0.6.4, based exactly on 0.6.3 (45062a96; green CI). Owner-reported device observations: connection delayed the cue by about 800 ms, the old 100 ms tail guard let cue echo trigger phantom turns, pre-cue PCM accumulated and synchronous Cast pause added 60–450 ms to startup.

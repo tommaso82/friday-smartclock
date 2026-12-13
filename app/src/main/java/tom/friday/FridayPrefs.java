@@ -21,6 +21,13 @@ final class FridayPrefs {
         try{return TurnPolicy.UserMode.fromPreference(get(c).getString("conversation_mode","natural"));}
         catch(ClassCastException e){return TurnPolicy.UserMode.NATURAL;}
     }
+    private static int followupOverride(Context c,String key,int[] choices){
+        try{return TurnPolicy.sanitizeOverride(get(c).getInt(key,-1),choices);}
+        catch(ClassCastException e){return -1;}
+    }
+    static int followupReplySec(Context c){return followupOverride(c,"followup_reply_sec",TurnPolicy.REPLY_CHOICES);}
+    static int followupContinueSec(Context c){return followupOverride(c,"followup_continue_sec",TurnPolicy.CONTINUE_CHOICES);}
+    static int followupMax(Context c){return followupOverride(c,"followup_max",TurnPolicy.MAX_CHOICES);}
     static boolean listenCue(Context c){return get(c).getBoolean("listen_cue",true);}
     static int listenCueVolume(Context c){return WakeOptions.cueVolume(get(c).getInt("listen_cue_volume",WakeOptions.DEFAULT_CUE_VOLUME));}
     static boolean webSearch(Context c){return get(c).getBoolean("web_search",false);}

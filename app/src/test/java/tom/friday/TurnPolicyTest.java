@@ -29,8 +29,8 @@ public class TurnPolicyTest {
         expect(p.decide(signals(false,false,false,false,false,true,false,false,false),0),COMPLETE,0,"missing_transcript");
         expect(p.decide(signals(true,false,false,false,true,true,false,true,false),1),COMPLETE,0,"empty_or_error");
         expect(p.decide(signals(true,false,false,false,true,true,false,false,true),2),COMPLETE,0,"empty_or_error");
-        expect(p.decide(signals(true,false,false,false,true,true,false,false,false),3),EXPECT_REPLY,5000,"question");
-        expect(p.decide(signals(false,false,true,false,true,true,false,false,false),4),EXPECT_REPLY,5000,"question");
+        expect(p.decide(signals(true,false,false,false,true,true,false,false,false),3),EXPECT_REPLY,7000,"question");
+        expect(p.decide(signals(false,false,true,false,true,true,false,false,false),4),EXPECT_REPLY,7000,"question");
         expect(p.decide(transcript("Prego!"),5),COMPLETE,0,"closing_reply");
         expect(p.decide(transcript("Ciao, a presto."),6),COMPLETE,0,"closing_reply");
     }
@@ -41,36 +41,32 @@ public class TurnPolicyTest {
             expect(p.decide(signals(false,true,false,false,true,false,false,false,false),1),COMPLETE,0,"tool_verified");
             TurnPolicy.Decision list=p.decide(signals(false,false,true,false,true,false,false,false,false),2);
             if(mode==ESSENTIAL)expect(list,COMPLETE,0,"essential_mode");
-            else expect(list,CONTINUE,mode==NATURAL?2500:4000,"conversational_continue");
+            else expect(list,CONTINUE,mode==NATURAL?4000:6000,"conversational_continue");
             TurnPolicy.Decision failure=p.decide(signals(false,false,false,true,true,false,false,false,false),3);
             if(mode==ESSENTIAL)expect(failure,COMPLETE,0,"essential_mode");
-            else expect(failure,CONTINUE,mode==NATURAL?2500:4000,"conversational_continue");
-            expect(p.decide(question(),4),EXPECT_REPLY,mode==CONTINUOUS?6000:5000,"question");
+            else expect(failure,CONTINUE,mode==NATURAL?4000:6000,"conversational_continue");
+            expect(p.decide(question(),4),EXPECT_REPLY,mode==CONTINUOUS?10000:mode==ESSENTIAL?5000:7000,"question");
         }
     }
     @Test public void consecutiveCapsAndQuestionReset(){
-        TurnPolicy p=new TurnPolicy(NATURAL);
-        expect(p.decide(discursive(),0),CONTINUE,2500,"conversational_continue");
-        expect(p.decide(discursive(),1),CONTINUE,2500,"conversational_continue");
-        expect(p.decide(discursive(),2),COMPLETE,0,"continue_cap");
-        expect(p.decide(question(),3),EXPECT_REPLY,5000,"question");
-        expect(p.decide(discursive(),4),CONTINUE,2500,"conversational_continue");
-        expect(p.decide(discursive(),5),CONTINUE,2500,"conversational_continue");
-        expect(p.decide(discursive(),6),COMPLETE,0,"continue_cap");
-        TurnPolicy c=new TurnPolicy(CONTINUOUS);
-        for(int i=0;i<6;i++)expect(c.decide(discursive(),i),CONTINUE,4000,"conversational_continue");
-        expect(c.decide(discursive(),6),COMPLETE,0,"continue_cap");
-        expect(c.decide(question(),7),EXPECT_REPLY,6000,"question");
-        expect(c.decide(discursive(),8),CONTINUE,4000,"conversational_continue");
-    }
-    @Test public void slidingLimitExpiresAtExactBoundary(){
-        // Essential cannot reach its global limit in one session: its question cap closes first.
         for(TurnPolicy.UserMode mode:new TurnPolicy.UserMode[]{NATURAL,CONTINUOUS}){
             TurnPolicy p=new TurnPolicy(mode);
-            int cap=mode==CONTINUOUS?12:6;
-            long window=mode==CONTINUOUS?120_000L:60_000L;
-            long reply=mode==CONTINUOUS?6000:5000;
-            long spontaneous=mode==CONTINUOUS?4000:2500;
+            int cap=mode==NATURAL?3:8;
+            long wait=mode==NATURAL?4000:6000,reply=mode==NATURAL?7000:10000;
+            for(int i=0;i<cap;i++)expect(p.decide(discursive(),i),CONTINUE,wait,"conversational_continue");
+            expect(p.decide(discursive(),cap),COMPLETE,0,"continue_cap");
+            expect(p.decide(question(),cap+1),EXPECT_REPLY,reply,"question");
+            expect(p.decide(discursive(),cap+2),CONTINUE,wait,"conversational_continue");
+        }
+    }
+    @Test public void slidingLimitExpiresAtExactBoundary(){
+        // Essential with default follow-up disabled cannot reach its sliding cap in one session.
+        for(TurnPolicy.UserMode mode:new TurnPolicy.UserMode[]{NATURAL,CONTINUOUS}){
+            TurnPolicy p=new TurnPolicy(mode);
+            int cap=mode==CONTINUOUS?16:8;
+            long window=mode==CONTINUOUS?120_000L:90_000L;
+            long reply=mode==CONTINUOUS?10000:7000;
+            long spontaneous=mode==CONTINUOUS?6000:4000;
             for(int i=0;i<cap;i++){
                 if(i%2==0)expect(p.decide(question(),i*10),EXPECT_REPLY,reply,"question");
                 else expect(p.decide(discursive(),i*10),CONTINUE,spontaneous,"conversational_continue");
@@ -83,16 +79,16 @@ public class TurnPolicyTest {
     }
     @Test public void rateLimitAlsoBlocksSpontaneousReopen(){
         TurnPolicy p=new TurnPolicy(NATURAL);
-        for(int i=0;i<3;i++){
-            expect(p.decide(discursive(),i*2),CONTINUE,2500,"conversational_continue");
-            expect(p.decide(question(),i*2+1),EXPECT_REPLY,5000,"question");
+        for(int i=0;i<4;i++){
+            expect(p.decide(discursive(),i*2),CONTINUE,4000,"conversational_continue");
+            expect(p.decide(question(),i*2+1),EXPECT_REPLY,7000,"question");
         }
-        expect(p.decide(discursive(),6),COMPLETE,0,"rate_limited");
-        expect(p.decide(discursive(),60_000),CONTINUE,2500,"conversational_continue");
+        expect(p.decide(discursive(),8),COMPLETE,0,"rate_limited");
+        expect(p.decide(discursive(),90_000),CONTINUE,4000,"conversational_continue");
     }
     @Test public void inputSpeechRequiredOnlyForFollowUp(){
         TurnPolicy p=new TurnPolicy(NATURAL);
-        expect(p.decide(question(),0),EXPECT_REPLY,5000,"question");
+        expect(p.decide(question(),0),EXPECT_REPLY,7000,"question");
         TurnPolicy.TurnSignals noSpeech=new TurnPolicy.TurnSignals(false,false,false,false,true,true,false,false,false,true,false);
         expect(p.decide(noSpeech,1),COMPLETE,0,"no_input_speech");
         TurnPolicy.TurnSignals empty=new TurnPolicy.TurnSignals(false,false,false,false,false,false,false,true,false,true,false);
@@ -103,7 +99,7 @@ public class TurnPolicyTest {
         b.begin();b.markInputSpeech();b.append("A che ora?");b.seal();
         TurnPolicy.TurnSignals heard=b.snapshot(false,false,false,false,false,false,true);
         assertTrue(heard.isFollowUp);assertTrue(heard.hadInputSpeech);
-        expect(p.decide(heard,4),EXPECT_REPLY,5000,"question");
+        expect(p.decide(heard,4),EXPECT_REPLY,7000,"question");
         b.begin();b.append("A che ora?");b.seal();b.markInputSpeech();
         assertFalse(b.snapshot(false,false,false,false,false,false,true).hadInputSpeech);
         b.begin();b.markInputSpeech();b.clear();
@@ -112,12 +108,12 @@ public class TurnPolicyTest {
     @Test public void consecutiveExpectReplyCapAndReset(){
         for(TurnPolicy.UserMode mode:TurnPolicy.UserMode.values()){
             TurnPolicy p=new TurnPolicy(mode);
-            int cap=mode==CONTINUOUS?3:2;
-            long reply=mode==CONTINUOUS?6000:5000;
+            int cap=mode==CONTINUOUS?6:mode==ESSENTIAL?2:4;
+            long reply=mode==CONTINUOUS?10000:mode==ESSENTIAL?5000:7000;
             for(int i=0;i<cap;i++)expect(p.decide(question(),i),EXPECT_REPLY,reply,"question");
             expect(p.decide(question(),cap),COMPLETE,0,"expect_reply_cap");
             if(mode!=ESSENTIAL){
-                expect(p.decide(discursive(),cap+1),CONTINUE,mode==CONTINUOUS?4000:2500,"conversational_continue");
+                expect(p.decide(discursive(),cap+1),CONTINUE,mode==CONTINUOUS?6000:4000,"conversational_continue");
                 expect(p.decide(question(),cap+2),EXPECT_REPLY,reply,"question");
                 expect(p.decide(question(),cap+3),EXPECT_REPLY,reply,"question");
             }
@@ -222,7 +218,7 @@ public class TurnPolicyTest {
             assertTrue(q,transcript("Bene. "+q).endedWithQuestion);
         }
         TurnPolicy.TurnSignals courtesy=transcript("Fatto. Serve altro?");
-        expect(new TurnPolicy(NATURAL).decide(courtesy,0),CONTINUE,2500,"conversational_continue");
+        expect(new TurnPolicy(NATURAL).decide(courtesy,0),CONTINUE,4000,"conversational_continue");
         expect(new TurnPolicy(ESSENTIAL).decide(courtesy,0),COMPLETE,0,"essential_mode");
         TurnPolicy.TurnSignals verified=new TurnPolicy.TurnSignals(true,false,false,false,true,
                 courtesy.endedWithQuestion,courtesy.closingReply,false,false,false,false);
@@ -247,5 +243,57 @@ public class TurnPolicyTest {
         for(int i=0;i<300;i++)b.append(" ");
         b.append("Ciao");
         assertFalse(b.snapshot(false,false,false,false,false,false,false).closingReply);
+    }
+    @Test public void explicitWindowsAndDisabledContinue(){
+        for(TurnPolicy.UserMode mode:TurnPolicy.UserMode.values()){
+            for(int sec:new int[]{4,6,8,10,12,15})
+                expect(new TurnPolicy(mode,sec,-1,-1).decide(question(),0),EXPECT_REPLY,sec*1000L,"question");
+            TurnPolicy off=new TurnPolicy(mode,-1,0,15);
+            expect(off.decide(discursive(),0),COMPLETE,0,mode==ESSENTIAL?"essential_mode":"continue_disabled");
+            expect(off.decide(question(),1),EXPECT_REPLY,mode==ESSENTIAL?5000:mode==NATURAL?7000:10000,"question");
+            for(int sec:new int[]{2,4,6,8,10})
+                expect(new TurnPolicy(mode,-1,sec,-1).decide(discursive(),0),CONTINUE,sec*1000L,"conversational_continue");
+        }
+        TurnPolicy essentialOverride=new TurnPolicy(ESSENTIAL,-1,4,-1);
+        for(int i=0;i<2;i++)expect(essentialOverride.decide(discursive(),i),CONTINUE,4000,"conversational_continue");
+        expect(essentialOverride.decide(discursive(),2),COMPLETE,0,"continue_cap");
+    }
+    @Test public void maxOverrideSetsBothCapsAndExpandsRateLimit(){
+        for(TurnPolicy.UserMode mode:TurnPolicy.UserMode.values()){
+            for(int cap:new int[]{2,4,6,8,12,15}){
+                TurnPolicy q=new TurnPolicy(mode,6,4,cap);
+                TurnPolicy c=new TurnPolicy(mode,6,4,cap);
+                for(int i=0;i<cap;i++){
+                    expect(q.decide(question(),i),EXPECT_REPLY,6000,"question");
+                    expect(c.decide(discursive(),i),CONTINUE,4000,"conversational_continue");
+                }
+                expect(q.decide(question(),cap),COMPLETE,0,"expect_reply_cap");
+                expect(c.decide(discursive(),cap),COMPLETE,0,"continue_cap");
+                int rate=Math.max(mode==ESSENTIAL?6:mode==NATURAL?8:16,cap);
+                long window=mode==ESSENTIAL?60_000L:mode==NATURAL?90_000L:120_000L;
+                TurnPolicy alternating=new TurnPolicy(mode,6,4,cap);
+                for(int i=0;i<rate;i++){
+                    if(i%2==0)expect(alternating.decide(question(),i),EXPECT_REPLY,6000,"question");
+                    else expect(alternating.decide(discursive(),i),CONTINUE,4000,"conversational_continue");
+                }
+                expect(alternating.decide(question(),window-1),COMPLETE,0,"rate_limited");
+                expect(alternating.decide(question(),window),EXPECT_REPLY,6000,"question");
+            }
+        }
+    }
+    @Test public void invalidOverridesFallBackToPreset(){
+        for(int value:new int[]{Integer.MIN_VALUE,-2,1,3,5,7,9,11,13,14,16,Integer.MAX_VALUE}){
+            assertEquals(-1,TurnPolicy.sanitizeOverride(value,TurnPolicy.REPLY_CHOICES));
+            assertEquals(-1,TurnPolicy.sanitizeOverride(value,TurnPolicy.CONTINUE_CHOICES));
+            assertEquals(-1,TurnPolicy.sanitizeOverride(value,TurnPolicy.MAX_CHOICES));
+            TurnPolicy p=new TurnPolicy(NATURAL,value,value,value);
+            expect(p.decide(question(),0),EXPECT_REPLY,7000,"question");
+            for(int i=0;i<3;i++)expect(p.decide(discursive(),i+1),CONTINUE,4000,"conversational_continue");
+            expect(p.decide(discursive(),4),COMPLETE,0,"continue_cap");
+        }
+        assertEquals(-1,TurnPolicy.sanitizeOverride(0,TurnPolicy.REPLY_CHOICES));
+        assertEquals(-1,TurnPolicy.sanitizeOverride(0,TurnPolicy.MAX_CHOICES));
+        assertEquals(0,TurnPolicy.sanitizeOverride(0,TurnPolicy.CONTINUE_CHOICES));
+        assertEquals(12000,TurnPolicy.initial(true).listenWindowMs);
     }
 }

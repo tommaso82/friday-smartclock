@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class MainActivity extends Activity {
     private static final AtomicBoolean hotwordBusy=new AtomicBoolean();
     private EditText key,model;
-    private Spinner wake,voice,wakeSource,liveSource,conversationMode;
+    private Spinner wake,voice,wakeSource,liveSource,conversationMode,followupReply,followupContinue,followupMax;
     private CheckBox timed, wakeDiagnostics, rapidWake, listenCue, persistentAudio, webSearch;
     private Spinner fridayCutoff,nabuCutoff,jarvisCutoff,aec,ns,agc,wakeProfile,wakeChannel,cueVolume;
     private TextView status,google;
@@ -23,7 +23,7 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         ScrollView scroll=new ScrollView(this);
         LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(16,12,16,12);scroll.addView(l);
-        TextView title=new TextView(this);title.setText("Friday · 0.6.4-alpha · Audio persistente");title.setTextSize(24);l.addView(title);
+        TextView title=new TextView(this);title.setText("Friday · 0.6.5-alpha · Audio persistente");title.setTextSize(24);l.addView(title);
         status=new TextView(this);l.addView(status);
         key=new EditText(this);key.setSingleLine();key.setHint("Chiave API Gemini");key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setText(FridayPrefs.key(this));l.addView(key);
         model=new EditText(this);model.setSingleLine();model.setHint("Modello Gemini Live");model.setText(FridayPrefs.model(this));l.addView(model);
@@ -32,6 +32,9 @@ public final class MainActivity extends Activity {
         voice=new Spinner(this);voice.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,GeminiProtocol.VOICES));
         int selectedVoice=java.util.Arrays.asList(GeminiProtocol.VOICES).indexOf(FridayPrefs.voice(this));voice.setSelection(Math.max(0,selectedVoice));l.addView(voice);
         conversationMode=picker(l,"Conversazione (dalla prossima sessione)",new String[]{"Essenziale","Naturale","Continuativa"},FridayPrefs.conversationMode(this).ordinal());
+        followupReply=followupPicker(l,"Attesa dopo domanda",TurnPolicy.REPLY_CHOICES,FridayPrefs.followupReplySec(this),true);
+        followupContinue=followupPicker(l,"Attesa follow-up normale",TurnPolicy.CONTINUE_CHOICES,FridayPrefs.followupContinueSec(this),true);
+        followupMax=followupPicker(l,"Max follow-up consecutivi",TurnPolicy.MAX_CHOICES,FridayPrefs.followupMax(this),false);
         TextView audioLab=new TextView(this);audioLab.setText("Audio Lab · provider persistente");audioLab.setTextSize(18);l.addView(audioLab);
         wakeProfile=picker(l,"Pipeline wake",WakeCaptureOptions.labels(),FridayPrefs.wakeProfile(this));
         wakeChannel=picker(l,"Canale (solo Native Stereo)",WakeCaptureOptions.channelLabels(),FridayPrefs.wakeChannel(this));
@@ -82,6 +85,19 @@ public final class MainActivity extends Activity {
         button(control,"Ripristina",v->hotword(null,true));
         TextView help=new TextView(this);help.setText("Avvia salva e attiva Friday senza cambiare schermata. Parla ora avvia senza wake word. Orologio Google apre il quadrante originale. Ok Google cambia solo su richiesta; Ferma non ripristina la hotword. Non usare il bridge sperimentale come unica sveglia.");l.addView(help);
         setContentView(scroll);refresh();
+    }
+    private Spinner followupPicker(LinearLayout layout,String name,int[] choices,int value,boolean seconds){
+        String[] labels=new String[choices.length];int index=0;
+        labels[0]=seconds?"Predefinita (da profilo)":"Predefinito (da profilo)";
+        for(int i=1;i<choices.length;i++){
+            int choice=choices[i];labels[i]=seconds?(choice==0?"0 s (spento)":choice+" s"):Integer.toString(choice);
+            if(choice==value)index=i;
+        }
+        return picker(layout,name,labels,index);
+    }
+    private static int followupValue(Spinner s,int[] choices){
+        int i=s.getSelectedItemPosition();
+        return i>=0&&i<choices.length?choices[i]:-1;
     }
     private Spinner cutoffPicker(LinearLayout layout,String name,int value){
         String[] labels=new String[91];labels[0]="Predefinita modello";
@@ -140,7 +156,10 @@ public final class MainActivity extends Activity {
         }else saveAndStart(action);
     }
     private void saveAndStart(String action){
-        FridayPrefs.get(this).edit().putString("key",key.getText().toString().trim()).putString("model",model.getText().toString().trim()).putString("wake",WakeOptions.id(wake.getSelectedItemPosition())).putString("voice",GeminiProtocol.VOICES[voice.getSelectedItemPosition()]).putString("conversation_mode",conversationMode.getSelectedItemPosition()==0?"essential":conversationMode.getSelectedItemPosition()==2?"continuous":"natural").putBoolean("timed",timed.isChecked()).putBoolean("web_search",webSearch.isChecked()).putInt("wake_source",AudioSourceOptions.at(wakeSource.getSelectedItemPosition())).putInt("live_source",AudioSourceOptions.at(liveSource.getSelectedItemPosition())).apply();
+        FridayPrefs.get(this).edit().putString("key",key.getText().toString().trim()).putString("model",model.getText().toString().trim()).putString("wake",WakeOptions.id(wake.getSelectedItemPosition())).putString("voice",GeminiProtocol.VOICES[voice.getSelectedItemPosition()]).putString("conversation_mode",conversationMode.getSelectedItemPosition()==0?"essential":conversationMode.getSelectedItemPosition()==2?"continuous":"natural")
+            .putInt("followup_reply_sec",followupValue(followupReply,TurnPolicy.REPLY_CHOICES))
+            .putInt("followup_continue_sec",followupValue(followupContinue,TurnPolicy.CONTINUE_CHOICES))
+            .putInt("followup_max",followupValue(followupMax,TurnPolicy.MAX_CHOICES)).putBoolean("timed",timed.isChecked()).putBoolean("web_search",webSearch.isChecked()).putInt("wake_source",AudioSourceOptions.at(wakeSource.getSelectedItemPosition())).putInt("live_source",AudioSourceOptions.at(liveSource.getSelectedItemPosition())).apply();
         saveWakeOptions();
         requestMic(action);
     }

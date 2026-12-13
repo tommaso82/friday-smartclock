@@ -47,20 +47,44 @@ final class TurnPolicy {
         }
     }
 
+    // UI and stored preferences share these discrete choices. -1 selects the preset.
+    static final int[] REPLY_CHOICES={-1,4,6,8,10,12,15};
+    static final int[] CONTINUE_CHOICES={-1,0,2,4,6,8,10};
+    static final int[] MAX_CHOICES={-1,2,4,6,8,12,15};
+
+    static int sanitizeOverride(int value,int[] choices){
+        for(int choice:choices)if(value==choice)return value;
+        return -1;
+    }
+
     private final UserMode userMode;
     private final long[] reopenTimes;
-    private final long reopenWindowMs;
+    private final long reopenWindowMs,replyWaitMs,continueWaitMs;
     private final int continueCap,expectReplyCap;
     private int consecutiveContinue,consecutiveExpectReply,oldest,count;
 
-    TurnPolicy(UserMode userMode){
+    TurnPolicy(UserMode userMode){this(userMode,-1,-1,-1);}
+    TurnPolicy(UserMode userMode,int replyWaitSec,int continueWaitSec,int maxFollowUp){
         if(userMode==null)throw new IllegalArgumentException("user mode");
         this.userMode=userMode;
-        boolean continuous=userMode==UserMode.CONTINUOUS;
-        reopenTimes=new long[continuous?12:6];
-        reopenWindowMs=continuous?120_000L:60_000L;
-        continueCap=continuous?6:2;
-        expectReplyCap=continuous?3:2;
+        replyWaitSec=sanitizeOverride(replyWaitSec,REPLY_CHOICES);
+        continueWaitSec=sanitizeOverride(continueWaitSec,CONTINUE_CHOICES);
+        maxFollowUp=sanitizeOverride(maxFollowUp,MAX_CHOICES);
+        boolean essential=userMode==UserMode.ESSENTIAL,continuous=userMode==UserMode.CONTINUOUS;
+        long presetReply=essential?5000:continuous?10000:7000;
+        long presetContinue=essential?0:continuous?6000:4000;
+        int presetReplyCap=essential?2:continuous?6:4;
+        int presetContinueCap=essential?0:continuous?8:3;
+        int presetReopenCap=essential?6:continuous?16:8;
+        replyWaitMs=replyWaitSec<0?presetReply:replyWaitSec*1000L;
+        continueWaitMs=continueWaitSec<0?presetContinue:continueWaitSec*1000L;
+        expectReplyCap=maxFollowUp<0?presetReplyCap:maxFollowUp;
+        // A positive explicit wait enables CONTINUE even in Essential. Without
+        // a max override, use its existing restrictive reply cap (2).
+        continueCap=continueWaitMs==0?0:maxFollowUp>=0?maxFollowUp:
+                essential?presetReplyCap:presetContinueCap;
+        reopenTimes=new long[Math.max(presetReopenCap,maxFollowUp)];
+        reopenWindowMs=essential?60_000L:continuous?120_000L:90_000L;
     }
 
     /** Initial capture uses the reply profile, not a counted microphone reopening. */
@@ -87,16 +111,16 @@ final class TurnPolicy {
             if(!allowReopen(nowMs))return complete("rate_limited");
             consecutiveExpectReply++;
             consecutiveContinue=0;
-            return new Decision(FollowUpMode.EXPECT_REPLY,userMode==UserMode.CONTINUOUS?6000:5000,false,"question");
+            return new Decision(FollowUpMode.EXPECT_REPLY,replyWaitMs,false,"question");
         }
         if(s.closingReply)return complete("closing_reply");
         if(s.hadMutatingToolVerified||s.hadStatusToolVerified)return complete("tool_verified");
-        if(userMode==UserMode.ESSENTIAL)return complete("essential_mode");
+        if(continueWaitMs==0)return complete(userMode==UserMode.ESSENTIAL?"essential_mode":"continue_disabled");
         if(consecutiveContinue>=continueCap)return complete("continue_cap");
         if(!allowReopen(nowMs))return complete("rate_limited");
         consecutiveContinue++;
         consecutiveExpectReply=0;
-        return new Decision(FollowUpMode.CONTINUE,userMode==UserMode.CONTINUOUS?4000:2500,false,"conversational_continue");
+        return new Decision(FollowUpMode.CONTINUE,continueWaitMs,false,"conversational_continue");
     }
 
     static boolean isMutatingTool(String name){

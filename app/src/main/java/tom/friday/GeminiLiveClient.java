@@ -168,7 +168,7 @@ final class GeminiLiveClient implements VoiceSession {
         if(cancelled)return;
         Socket socket=null;
         TurnPolicy.UserMode userMode=FridayPrefs.conversationMode(context);
-        TurnPolicy policy=new TurnPolicy(userMode);
+        TurnPolicy policy=new TurnPolicy(userMode,FridayPrefs.followupReplySec(context),FridayPrefs.followupContinueSec(context),FridayPrefs.followupMax(context));
         TurnPolicy.Decision profile=TurnPolicy.initial(FridayPrefs.listenCue(context));
         boolean pendingDecision=false,isFollowUp=false;
         AudioManager manager=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);

@@ -9,8 +9,9 @@ import java.util.Arrays;
  * A full or stale queue aborts the session instead of replaying/truncating it.
  */
 final class FrameBus {
-    static final int SAMPLES=160, CAPACITY=200;
-    static final long MAX_AGE_NS=2_000_000_000L;
+    static final int SAMPLES=160, CAPACITY=400;
+    // Match the bounded startup preamble capacity; do not replay older PCM.
+    static final long MAX_AGE_NS=4_000_000_000L;
     static final class Frame {
         final short[] pcm=new short[SAMPLES];
         long sequence, epoch, captureNs, enqueuedNs;
