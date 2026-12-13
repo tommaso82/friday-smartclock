@@ -345,7 +345,9 @@ final class LanMediaServer {
                 if("/api/play".equals(r.path)){
                     Object url=args.opt("url"),title=args.opt("title");
                     if(!(url instanceof String)||(title!=null&&title!=JSONObject.NULL&&!(title instanceof String)))throw new HttpError(400);
-                    ok=player.playExternal(context,(String)url,title instanceof String?(String)title:"","","lan_web",()->running);
+                    String youtube=YouTubeLauncher.normalizeYoutubeUrl((String)url);
+                    ok=youtube!=null?YouTubeLauncher.openUrl(context,youtube):
+                            player.playExternal(context,(String)url,title instanceof String?(String)title:"","","lan_web",()->running);
                 }else if("/api/control".equals(r.path))ok=webControl(args);
                 else throw new HttpError(404);
             }
@@ -448,6 +450,14 @@ final class LanMediaServer {
     }
     private boolean webControl(JSONObject args)throws Exception{
         switch(args.optString("action")){
+            case "youtube_search":{
+                Object query=args.opt("query");
+                if(!(query instanceof String)||YouTubeLauncher.sanitizeQuery((String)query)==null)throw new HttpError(400);
+                Object instant=args.has("instant")?args.opt("instant"):Boolean.TRUE;
+                if(!(instant instanceof Boolean))throw new HttpError(400);
+                return YouTubeLauncher.openSearch(context,(String)query,(Boolean)instant);
+            }
+            case "clock":return YouTubeLauncher.openGoogleClock(context);
             case "pause":return player.pauseExternal();
             case "resume":return player.resumeExternal();
             case "stop":return player.stopExternal();
@@ -549,15 +559,15 @@ final class LanMediaServer {
     private static final String PAGE="<!doctype html><html lang='it'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
         +"<title>Friday Smart Clock</title><style>body{background:#0a0c10;color:#e5edf5;font:16px system-ui;margin:16px}main{max-width:560px;margin:auto}input,button{box-sizing:border-box;padding:12px;border:1px solid #394658;border-radius:8px;background:#17212c;color:inherit;font:inherit;margin:5px 0}input:not([type=range]){width:100%}button{margin-right:4px}small{color:#a5b6c8}#state{min-height:44px;overflow-wrap:anywhere}</style>"
         +"<main><h1>Friday · Web LAN</h1><label>PIN<input id='pin' type='password' maxlength='12' autocomplete='off'></label><button id='connect'>Connetti</button>"
-        +"<p id='state' role='status'>Inserisci il PIN.</p><label>URL media<input id='url' type='url' maxlength='1024' placeholder='HTTP LAN o HTTPS'></label><label>Titolo facoltativo<input id='title' maxlength='256'></label>"
-        +"<button id='play'>Play</button><p><button data-a='pause'>Pausa</button><button data-a='resume'>Riprendi</button><button data-a='stop'>Stop</button>"
+        +"<p id='state' role='status'>Inserisci il PIN.</p><label>URL media<input id='url' type='url' maxlength='1024' placeholder='HTTP LAN, HTTPS o link YouTube'></label><label>Titolo facoltativo<input id='title' maxlength='256'></label>"
+        +"<button id='play'>Play</button><label>Ricerca YouTube<input id='yt' maxlength='200'></label><button id='ytplay'>Play YT</button><button id='ytsearch'>Cerca YT</button><p><button data-a='pause'>Pausa</button><button data-a='resume'>Riprendi</button><button data-a='stop'>Stop</button><button data-a='clock'>Orologio</button>"
         +"<button data-d='-15'>-15s</button><button data-d='15'>+15s</button></p><label>Volume <input type='range' id='vol' min='0' max='100' value='0'></label>"
         +"<p><small>Solo rete fidata. Il PIN e gli URL viaggiano in HTTP locale.</small></p></main>"
         +"<script>const q=id=>document.getElementById(id);let snap=null,busy=false,pin=sessionStorage.getItem('fridayPin')||'';q('pin').value=pin;"
         +"async function api(path,data){let r=await fetch('/api/'+path,{method:data?'POST':'GET',headers:{'X-Friday-Pin':pin,...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});if(!r.ok)throw Error(r.status===401?'PIN non valido':'Operazione non riuscita');return r.json()}"
         +"function show(s){snap=s;q('state').textContent=(s.title||'Nessun media')+' · '+s.state+(s.live?' · LIVE':s.duration_seconds?' · '+Math.floor(s.position_seconds)+' / '+Math.floor(s.duration_seconds)+' s':'');if(document.activeElement!==q('vol'))q('vol').value=s.volume}"
         +"async function run(path,data){if(busy||!pin)return;busy=true;try{show(await api(path,data))}catch(e){q('state').textContent=e.message==='PIN non valido'?e.message:'Operazione non riuscita'}finally{busy=false}}"
-        +"q('connect').onclick=()=>{pin=q('pin').value;sessionStorage.setItem('fridayPin',pin);run('status')};q('play').onclick=()=>run('play',{url:q('url').value,title:q('title').value});"
+        +"q('connect').onclick=()=>{pin=q('pin').value;sessionStorage.setItem('fridayPin',pin);run('status')};q('play').onclick=()=>run('play',{url:q('url').value,title:q('title').value});q('ytplay').onclick=()=>run('control',{action:'youtube_search',query:q('yt').value,instant:true});q('ytsearch').onclick=()=>run('control',{action:'youtube_search',query:q('yt').value,instant:false});"
         +"document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>run('control',{action:b.dataset.a}));document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{if(snap&&snap.duration_seconds>0&&!snap.live)run('control',{action:'seek',position_seconds:Math.max(0,Math.min(snap.duration_seconds,snap.position_seconds+Number(b.dataset.d)))})});"
         +"q('vol').onchange=()=>run('control',{action:'volume',percent:Number(q('vol').value)});if(pin)run('status');setInterval(()=>run('status'),2000)</script></html>";
 }

@@ -33,14 +33,14 @@ public class GeminiProtocolTest {
                 org.json.JSONObject f=local.getJSONObject(i);
                 descriptions.put(f.getString("name"),f.getString("description"));
             }
-            assertEquals(23,descriptions.size());
-            assertTrue(descriptions.containsKey("play_radio"));
+            assertEquals(24,descriptions.size());
+            assertTrue(descriptions.containsKey("play_radio"));assertTrue(descriptions.containsKey("open_youtube"));
             assertTrue(descriptions.containsKey("get_media_status"));assertTrue(descriptions.containsKey("control_media"));
             assertTrue(descriptions.get("stop_ringing").contains("timer"));assertTrue(descriptions.get("stop_ringing").contains("stato 3"));
             assertTrue(descriptions.get("snooze_alarm").contains("stato 3"));
             String prompt=setup.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text");
             assertTrue(prompt.contains("chiama direttamente stop_ringing"));
-            assertTrue(prompt.contains("Usa play_radio per avviare stazioni radio"));
+            assertTrue(prompt.contains("Usa play_radio per avviare stazioni radio"));assertTrue(prompt.contains("Usa open_youtube"));
             assertTrue(prompt.contains("Non chiedere mai riferimenti o ID tecnici"));
             assertEquals(search,prompt.contains("usa la ricerca Google integrata"));
             assertTrue(setup.getJSONObject("realtimeInputConfig").getJSONObject("automaticActivityDetection").getBoolean("disabled"));

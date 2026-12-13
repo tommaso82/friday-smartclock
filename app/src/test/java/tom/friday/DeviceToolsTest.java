@@ -17,10 +17,10 @@ public class DeviceToolsTest {
         assertEquals(5,HotwordControl.GET);assertEquals(6,HotwordControl.SET);
     }
     @Test public void toolsAreOptIn()throws Exception{
-        java.util.Set<String> basic=new java.util.HashSet<>(java.util.Arrays.asList("get_device_status","set_volume","set_brightness","set_auto_brightness","get_media_status","control_media","play_radio"));
+        java.util.Set<String> basic=new java.util.HashSet<>(java.util.Arrays.asList("get_device_status","set_volume","set_brightness","set_auto_brightness","get_media_status","control_media","play_radio","open_youtube"));
         java.util.Set<String> extended=new java.util.HashSet<>(basic);
         extended.addAll(java.util.Arrays.asList("list_events","create_alarm","create_recurring_alarm","edit_alarm","disable_alarm","enable_alarm","delete_alarm","pause_timer","resume_timer","delete_timer","skip_next_alarm","snooze_alarm","stop_ringing","create_timer","add_time_to_timer","reset_timer"));
-        assertEquals(7,basic.size());assertEquals(23,extended.size());
+        assertEquals(8,basic.size());assertEquals(24,extended.size());
         for(boolean timed:new boolean[]{false,true}){
             java.util.Set<String> expected=timed?extended:basic;
             JSONArray declarations=DeviceTools.declarations(timed);
@@ -85,5 +85,12 @@ public class DeviceToolsTest {
         assertEquals(1,schema("play_radio").getJSONObject("properties").length());
         assertEquals("station",schema("play_radio").getJSONArray("required").getString(0));
         assertFalse(schema("play_radio").getJSONObject("properties").has("url"));
+        JSONObject youtube=schema("open_youtube");
+        assertEquals(2,youtube.getJSONObject("properties").length());
+        assertEquals(1,youtube.getJSONArray("required").length());
+        assertEquals("query",youtube.getJSONArray("required").getString(0));
+        assertEquals("STRING",youtube.getJSONObject("properties").getJSONObject("query").getString("type"));
+        assertEquals("BOOLEAN",youtube.getJSONObject("properties").getJSONObject("instant_play").getString("type"));
+        assertFalse(youtube.getJSONObject("properties").has("url"));
     }
 }

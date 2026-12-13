@@ -190,8 +190,8 @@ public class TurnPolicyTest {
         String[] mutations={"set_volume","create_alarm","create_recurring_alarm","edit_alarm",
                 "enable_alarm","disable_alarm","delete_alarm","pause_timer","resume_timer","delete_timer",
                 "set_brightness","set_auto_brightness","skip_next_alarm","snooze_alarm","stop_ringing",
-                "create_timer","add_time_to_timer","reset_timer","control_media","play_radio"};
-        assertEquals(20,mutations.length);
+                "create_timer","add_time_to_timer","reset_timer","control_media","play_radio","open_youtube"};
+        assertEquals(21,mutations.length);
         for(String name:mutations){assertTrue(TurnPolicy.isMutatingTool(name));assertEquals(name,TurnPolicy.safeToolName(name));}
         for(String name:new String[]{"get_device_status","get_media_status","list_events"}){
             assertFalse(TurnPolicy.isMutatingTool(name));assertEquals(name,TurnPolicy.safeToolName(name));

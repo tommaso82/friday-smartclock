@@ -2,7 +2,7 @@
 
 Friday is an independent Italian-language voice assistant for the **Lenovo Smart Clock 2** (CD-24502F, MT8167, Android 10, ARMv7, 1 GB RAM). It preserves the stock clock and uses Gemini Live to understand requests, local wake-word detection and supported device interfaces to execute them. It is an experimental sideloaded application, not an official Google or Lenovo product.
 
-**0.7.2-alpha · tom.friday · versionCode 9**
+**0.7.3-alpha · tom.friday · versionCode 10**
 
 - Local Hey Friday, Okay Nabu and Hey Jarvis wake words; persistent shared microphone and WebRTC VAD, symmetric 181-tap Kaiser FIR and improved scheduling tolerance.
 - Gemini Live audio, exclusive transient audio focus before connection, immediate persistent-mode cue and parallel Cast suspension, echo guards and natural conversation with bounded, configurable follow-ups (Essential, Natural, Continuous and optional wait/cap overrides) and no transcript/PCM logging. The persistent PCM queue allows up to 400 frames / 4 s.
@@ -21,6 +21,12 @@ Enable **Ricevitore DLNA e pannello Web LAN**, choose a new PIN, and press Avvia
 **Trusted private network only.** DLNA SOAP is intentionally unauthenticated for controller compatibility; the Web API uses a PIN, but plain HTTP does not encrypt it or media addresses. Do not forward the port or expose it to guests or the Internet. Incoming connections are limited to RFC1918 IPv4 and exact IPv4 loopback; Host/Origin checks and no CORS, four bounded HTTP workers, 8 KiB headers / 32 KiB bodies. SSDP uses multicast with periodic alive announcements and a byebye on shutdown; if port 1900 cannot be joined, announce-only discovery may not work with every controller. DMR-1.50/PnP-X identification, extended UPnP actions and bounded GENA event subscriptions target Windows PlayTo interoperability; the 0.7.1 owner tests confirmed SOAP, GENA and discovery. 0.7.2 adds URLBase, DLNA capabilities/profiles, additional AVTransport/RenderingControl actions, XML response headers and WinHTTP 100-continue. Windows Cast to Device inclusion still needs physical confirmation. GENA callbacks are restricted to the subscribing RFC1918 IPv4 peer, with no redirects or DNS, maximum four subscriptions per service and 300–1800 s expiry. No transcoding or UPnP certification. Formats advertised are candidates, not a guarantee of decoder support.
 
 LAN media accepts HTTPS public/private and HTTP only to literal RFC1918 addresses, with address checks at every observed redirect. Android network security permits base cleartext for LAN playback but denies it on Gemini and Radio Browser domains; existing radio URL checks and Gemini WSS remain unchanged. Native MediaPlayer may issue independent DNS, redirect and HLS segment requests, so preflight is not a full network sandbox. Only play media from sources you trust. No raw titles, URLs, PINs, IPs or transcripts are written by the new Friday diagnostics; system/vendor media logs are outside our control. Media titles are displayed locally and may be included in Gemini tool responses when media status is requested.
+
+## YouTube and service recovery
+
+Friday can launch an installed SmartTube (beta/stable/legacy) or NewPipe app, not extract or decode YouTube streams itself. Use voice requests to play or search YouTube, or paste a valid HTTPS YouTube link into the PIN-protected Web LAN panel. Play YT requests instant play; Cerca YT opens results. Orologio returns to the Google clock. The previous internal player and Cast are stopped after a compatible activity resolves. Android may restrict background activity launches; the existing optional overlay permission may be needed. An accepted launch is not verification of actual playback, and instant play / finish_on_ended depend on the target app/version (particularly NewPipe).
+
+Normal starts arm sticky service recovery after process kills. Explicit Ferma disarms recovery. Enable **Avvia automaticamente all'accensione** and press Avvia to opt into starting Friday after BOOT_COMPLETED, only with an armed service and configured key. Both flags default off before first normal start. Android force-stop, permission restrictions and repeated LMKD pressure can still prevent recovery. No automatic wake trial.
 
 ## Install
 

@@ -1,3 +1,14 @@
+# Friday standalone — 0.7.3-alpha
+
+Candidate versionCode 10, package tom.friday, release/0.7.3, exact base ec1f6f80a27faa15e2a9258d3036af70d74f028d (green CI).
+
+- YouTubeLauncher validates exact HTTPS host allowlist, no credentials/fragments/nondefault port, direct link length <=1024. Search text <=200 characters, control characters stripped, no raw URL, UTF-8 encoded; SmartTube method=play only for instant mode. Generated query URLs can exceed 1024 after encoding but have fixed origin and bounded source text. Resolves packages beta/stable/legacy/NewPipe in that order. Stops local player/Cast only after resolving a handler; if launch subsequently fails, no automatic restoration. finish_on_ended when clock preference enabled. Shared Google Clock launcher. No direct YouTube streaming or extraction.
+- Web LAN play routes validated YouTube links to the launcher; search and clock actions use existing PIN/Host/Origin checks. Voice tool open_youtube (8 base/24 total, 21 mutating) confirms accepted launch only. New tool classification and Cast resume handoff marker prevent an old session from reopening playback; PlayerActivity suppresses automatic clock return on the stopped generation during handoff. Existing audio focus/capture/playback code unchanged. Target app may acquire focus before a spoken confirmation finishes. Android background activity restrictions and app/version-specific instant play/auto-close remain physical-test requirements.
+- Normal start/talk arms persistent service_armed and returns START_STICKY. Null-intent restart requires armed plus API key. Explicit stop action and MainActivity Ferma disarm. Trial/missing key not sticky; onDestroy does not disarm unexpected shutdown. Optional autostart_on_boot (default false) and non-exported BootReceiver for BOOT_COMPLETED require armed + API key, then start foreground service. No guarantee against force-stop, permission restrictions or repeated LMKD. No new Gradle dependencies or C++/NDK changes; only RECEIVE_BOOT_COMPLETED permission and receiver added.
+- RadioPlayer, RadioCatalog, wake, FIR, VAD, DLNA-SOAP and GENA unchanged. Existing DLNA wire version remains 0.7.2. Tests cover URL allowlist, UTF-8 search and mode, invalid queries and tool declarations. CI does not verify installed-app behaviors or real device boot/LMKD recovery.
+
+## Previous checkpoint
+
 # Friday standalone — 0.7.2-alpha
 
 Candidate versionCode 9, package tom.friday, release/0.7.2, exact base 96b1e3377e8e907bca87045b18f8310c70972f79 (green CI). Owner reports physical 0.7.1 SOAP, GENA subscribe/initial NOTIFY/unsubscribe, multicast M-SEARCH, Windows native upnp.dll GetProtocolInfo and DAFUPnPProvider Multimedia.DMR classification working. SupportsVideo/SupportsAudio remain false; Windows Cast to Device inclusion is not yet demonstrated.

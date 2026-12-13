@@ -131,7 +131,7 @@ final class TurnPolicy {
             case "pause_timer":case "resume_timer":case "delete_timer":
             case "set_brightness":case "set_auto_brightness":case "skip_next_alarm":
             case "snooze_alarm":case "stop_ringing":case "create_timer":
-            case "add_time_to_timer":case "reset_timer":case "control_media":case "play_radio":return true;
+            case "add_time_to_timer":case "reset_timer":case "control_media":case "play_radio":case "open_youtube":return true;
             default:return false;
         }
     }

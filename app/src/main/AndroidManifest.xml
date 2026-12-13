@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -20,6 +21,9 @@
         </activity>
         <activity android:name=".PlayerActivity" android:exported="false" android:screenOrientation="landscape"
             android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
         <service android:name=".FridayVoiceService" android:exported="false" />
         <service android:name=".TimedBridgeService" android:exported="false" android:process=":timed" />
     </application>

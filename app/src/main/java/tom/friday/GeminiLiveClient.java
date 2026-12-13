@@ -179,6 +179,7 @@ final class GeminiLiveClient implements VoiceSession {
         AtomicBoolean castPaused=new AtomicBoolean(),cueReady=new AtomicBoolean(),startupClosing=new AtomicBoolean();
         AtomicLong castDoneNs=new AtomicLong();
         sessionDeadline=SystemClock.elapsedRealtime()+SESSION_MS;
+        final long youtubeHandoff=YouTubeLauncher.handoffSerial();
         try{
             radioVoiceToken=RadioPlayer.INSTANCE.suspendForVoice();
             if(cancelled)throw new IOException("Cancelled");
@@ -292,7 +293,7 @@ final class GeminiLiveClient implements VoiceSession {
                         if(focusAcquired)manager.abandonAudioFocusRequest(focusRequest);
                     }finally{
                         try{
-                            try{if(castAutoPaused&&!RadioPlayer.INSTANCE.active())CastMedia.resumeAfterVoice(context);}
+                            try{if(castAutoPaused&&youtubeHandoff==YouTubeLauncher.handoffSerial()&&!RadioPlayer.INSTANCE.active())CastMedia.resumeAfterVoice(context);}
                             finally{RadioPlayer.INSTANCE.resumeAfterVoice(radioVoiceToken);}
                         }finally{
                             if(shared!=null)shared.endTurn(sharedToken);
@@ -597,7 +598,7 @@ final class GeminiLiveClient implements VoiceSession {
                 JSONObject result=tools.execute(name,args,radioVoiceToken);
                 cached=new JSONObject().put("id",id).put("name",name).put("response",result);completedTools.put(id,cached);
                 String resultStatus=result.optString("status","unknown");
-                if(!java.util.Arrays.asList("verified","rejected","unknown").contains(resultStatus))resultStatus="unknown";
+                if(!java.util.Arrays.asList("verified","rejected","unknown","unavailable").contains(resultStatus))resultStatus="unknown";
                 event("native_tool",safeName+" status="+resultStatus+" elapsed_ms="+(SystemClock.elapsedRealtime()-toolStart));
             }
             // A cached result returned this turn also describes the current model exchange;

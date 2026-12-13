@@ -127,9 +127,7 @@ public final class PlayerActivity extends Activity implements SurfaceHolder.Call
     }
     private void clockHome(){player.dismissUi();launchClock();finish();}
     private void launchClock(){
-        try{startActivity(new Intent("launch_quartz_action").setClassName("com.google.assistant.launcher",
-                "com.google.assistant.surfaces.clock.launcher.AssistantLauncherActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
-        catch(RuntimeException ignored){}
+        YouTubeLauncher.openGoogleClock(this);
     }
     @Override public void onBackPressed(){player.dismissUi();finish();}
     private void showOverlay(){if(!video)return;overlay.setVisibility(View.VISIBLE);ui.removeCallbacks(hide);ui.postDelayed(hide,4000);}
@@ -149,7 +147,7 @@ public final class PlayerActivity extends Activity implements SurfaceHolder.Call
         if(!started||isFinishing())return;
         RadioPlayer.Snapshot s=player.snapshot();
         if(s.state==RadioPlayer.State.IDLE){
-            if(resumed&&FridayPrefs.returnToClockOnIdle(this))launchClock();
+            if(resumed&&FridayPrefs.returnToClockOnIdle(this)&&!YouTubeLauncher.suppressClockForIdle(s.generation))launchClock();
             finish();return;
         }
         if(video!=s.hasVideo){

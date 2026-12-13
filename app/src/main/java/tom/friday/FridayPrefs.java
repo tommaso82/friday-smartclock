@@ -30,6 +30,16 @@ final class FridayPrefs {
     static int followupMax(Context c){return followupOverride(c,"followup_max",TurnPolicy.MAX_CHOICES);}
     static boolean listenCue(Context c){return get(c).getBoolean("listen_cue",true);}
     static int listenCueVolume(Context c){return WakeOptions.cueVolume(get(c).getInt("listen_cue_volume",WakeOptions.DEFAULT_CUE_VOLUME));}
+    static boolean serviceArmed(Context c){
+        try{return get(c).getBoolean("service_armed",false);}catch(ClassCastException e){return false;}
+    }
+    static void setServiceArmed(Context c,boolean armed){
+        // Persist before returning from an explicit stop or start.
+        if(serviceArmed(c)!=armed)get(c).edit().putBoolean("service_armed",armed).commit();
+    }
+    static boolean autostartOnBoot(Context c){
+        try{return get(c).getBoolean("autostart_on_boot",false);}catch(ClassCastException e){return false;}
+    }
     static boolean returnToClockOnIdle(Context c){
         try{return get(c).getBoolean("return_to_clock_on_idle",false);}catch(ClassCastException e){return false;}
     }

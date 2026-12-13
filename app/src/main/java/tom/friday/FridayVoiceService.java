@@ -49,8 +49,9 @@ public final class FridayVoiceService extends Service {
     }
     private void state(String value){if(stopped)return;status=value;Log.i("Friday",value);getSystemService(NotificationManager.class).notify(17,notification(value));}
     @Override public int onStartCommand(Intent intent,int flags,int id){
-        String action=intent==null?"":intent.getAction();
-        if("stop".equals(action)){stopSelf();return START_NOT_STICKY;}
+        String action=intent==null?"start":intent.getAction();
+        if("stop".equals(action)){FridayPrefs.setServiceArmed(this,false);stopSelf();return START_NOT_STICKY;}
+        if(intent==null&&!FridayPrefs.serviceArmed(this)){stopSelf();return START_NOT_STICKY;}
         if ("trial".equals(action)) {
             if (loop == null) {
                 trialMode = true;
@@ -63,15 +64,17 @@ public final class FridayVoiceService extends Service {
         }
         if (trialMode) return START_NOT_STICKY;
         if(FridayPrefs.key(this).isEmpty()){stopSelf();return START_NOT_STICKY;}
+        if(!"start".equals(action)&&!"talk".equals(action)){stopSelf();return START_NOT_STICKY;}
+        FridayPrefs.setServiceArmed(this,true);
         configureLan();
         if("talk".equals(action)){
             ConversationController p=persistent;
-            if(voice!=null||(p!=null&&p.busy()))return START_NOT_STICKY;
+            if(voice!=null||(p!=null&&p.busy()))return START_STICKY;
             manual.set(true);WakeWordListener w=wake;if(w!=null&&p==null)w.stop();
         }
         else if(loop!=null){manual.set(false);ConversationController p=persistent;if(p!=null)p.invalidate("restart_requested");WakeWordListener w=wake;if(w!=null)w.stop();}
         if(loop==null){loop=new Thread(()->{synchronized(WORKER_LOCK){if(!stopped)work();}},"friday-voice");loop.start();}
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
     private void runTrial() {
         String model = FridayPrefs.wake(this);

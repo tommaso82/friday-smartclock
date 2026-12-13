@@ -32,6 +32,9 @@ final class DeviceTools {
                 .put("position_seconds",prop("NUMBER","Posizione finita non negativa, obbligatoria per seek")),"action"));
         a.put(function("play_radio","Avvia una stazione radio in streaming tramite il player interno di Friday. Indica soltanto il nome della stazione, mai un URL",new JSONObject()
                 .put("station",prop("STRING","Nome radio, es. Radio 105, Rai Radio 1, Radio Deejay o jazz")),"station"));
+        a.put(function("open_youtube","Apri SmartTube o NewPipe cercando un contenuto su YouTube; usa solo testo, mai URL",new JSONObject()
+                .put("query",prop("STRING","Testo della ricerca, massimo 200 caratteri"))
+                .put("instant_play",prop("BOOLEAN","true (default) riproduce il primo risultato; false mostra la ricerca")),"query"));
         if(timed){
             a.put(function("list_events","Leggi sveglie e timer originali. I riferimenti sono opachi",new JSONObject()));
             a.put(function("create_alarm","Crea una sveglia singola futura; data ISO opzionale, altrimenti prossima occorrenza locale",new JSONObject().put("hour",prop("INTEGER","0-23")).put("minute",prop("INTEGER","0-59")).put("date",prop("STRING","YYYY-MM-DD, opzionale")),"hour","minute"));
@@ -118,6 +121,16 @@ final class DeviceTools {
                     return RadioPlayer.INSTANCE.active()?RadioPlayer.INSTANCE.status():CastMedia.get(ctx).put("source","cast");
                 case "control_media":
                     return RadioPlayer.INSTANCE.active()?RadioPlayer.INSTANCE.control(a,radioToken):CastMedia.control(ctx,a).put("source","cast");
+                case "open_youtube":{
+                    Object value=a.opt("query");
+                    if(!(value instanceof String)||a.has("url"))throw new IllegalArgumentException("query");
+                    String query=YouTubeLauncher.sanitizeQuery((String)value);
+                    if(query==null)throw new IllegalArgumentException("query");
+                    boolean instant=!a.has("instant_play")||booleanArg(a,"instant_play");
+                    if(YouTubeLauncher.openSearch(ctx,query,instant))
+                        return outcome("verified","Richiesta di apertura YouTube inviata all'app installata").put("mode",instant?"play":"search");
+                    return outcome("unavailable","SmartTube o NewPipe non disponibile per questa richiesta, oppure apertura non consentita");
+                }
                 case "play_radio":{
                     Object value=a.opt("station");if(!(value instanceof String)||a.has("url"))throw new IllegalArgumentException("station");
                     long start=SystemClock.elapsedRealtime();
