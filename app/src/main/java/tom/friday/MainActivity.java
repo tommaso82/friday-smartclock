@@ -19,11 +19,13 @@ public final class MainActivity extends Activity {
     private Spinner fridayCutoff,nabuCutoff,jarvisCutoff,aec,ns,agc,wakeProfile,wakeChannel,cueVolume;
     private TextView status,google;
     private String pending;
+    private final android.os.Handler lanRefreshHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable lanRefresh=()->{if(!isFinishing()&&!isDestroyed()&&status!=null)refresh();};
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         ScrollView scroll=new ScrollView(this);
         LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(16,12,16,12);scroll.addView(l);
-        TextView title=new TextView(this);title.setText("Friday · 0.7.0-alpha · Audio persistente");title.setTextSize(24);l.addView(title);
+        TextView title=new TextView(this);title.setText("Friday · 0.7.1-alpha · Audio persistente");title.setTextSize(24);l.addView(title);
         status=new TextView(this);l.addView(status);
         key=new EditText(this);key.setSingleLine();key.setHint("Chiave API Gemini");key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setText(FridayPrefs.key(this));l.addView(key);
         model=new EditText(this);model.setSingleLine();model.setHint("Modello Gemini Live");model.setText(FridayPrefs.model(this));l.addView(model);
@@ -141,7 +143,8 @@ public final class MainActivity extends Activity {
     }
     private void button(LinearLayout row,String name,View.OnClickListener action){Button b=new Button(this);b.setText(name);b.setAllCaps(false);b.setOnClickListener(action);row.addView(b,new LinearLayout.LayoutParams(0,-2,1));}
     @Override protected void onResume(){super.onResume();RadioPlayer.INSTANCE.mainVisible(true);if(status!=null)refresh();}
-    @Override protected void onPause(){RadioPlayer.INSTANCE.mainVisible(false);super.onPause();}
+    @Override protected void onPause(){lanRefreshHandler.removeCallbacks(lanRefresh);RadioPlayer.INSTANCE.mainVisible(false);super.onPause();}
+    @Override protected void onDestroy(){lanRefreshHandler.removeCallbacks(lanRefresh);super.onDestroy();}
     private void refresh(){status.setText((FridayVoiceService.running?FridayVoiceService.status:"Assistente fermo")+"\nPipeline: "+WakeCaptureOptions.name(FridayPrefs.wakeProfile(this))+" · "+WakeCaptureOptions.channelName(FridayPrefs.wakeChannel(this))+"\nAudio persistente: "+(FridayPrefs.persistentAudio(this)&&FridayPrefs.wakeProfile(this)==WakeCaptureOptions.NATIVE?"ON (sorgente wake condivisa)":"OFF (sorgenti separate)")+"\nSorgenti salvate: wake "+FridayPrefs.wakeSource(this)+" / Gemini legacy "+FridayPrefs.liveSource(this)+"\n"+FridayPrefs.get(this).getString("trial_result","")+"\nLAN media: "+FridayVoiceService.lanStatus());}
     private void hotword(Boolean desired,boolean restore){
         if(!hotwordBusy.compareAndSet(false,true)){google.setText("Ok Google: operazione in corso");return;}
@@ -185,6 +188,12 @@ public final class MainActivity extends Activity {
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){pending=action;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);return;}
         dispatch(action);
     }
-    private void dispatch(String action){startForegroundService(new Intent(this,FridayVoiceService.class).setAction(action));status.setText("Avvio richiesto");}
+    private void dispatch(String action){
+        startForegroundService(new Intent(this,FridayVoiceService.class).setAction(action));status.setText("Avvio richiesto");
+        lanRefreshHandler.removeCallbacks(lanRefresh);
+        if(FridayPrefs.lanMediaEnabled(this)){
+            lanRefreshHandler.postDelayed(lanRefresh,400);lanRefreshHandler.postDelayed(lanRefresh,1200);
+        }
+    }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(request==1&&grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED&&pending!=null){String a=pending;pending=null;dispatch(a);}else status.setText("Permesso microfono necessario");}
 }

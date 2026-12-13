@@ -19,6 +19,8 @@ final class LanMediaServer {
     private final String udn;
     private final RadioPlayer player=RadioPlayer.INSTANCE;
     private final Object mediaLock=new Object();
+    private final GenaSubscriptions gena=new GenaSubscriptions(this::eventBody);
+    private final Runnable mediaEvent=gena::request;
     private final Set<Socket> clients=ConcurrentHashMap.newKeySet();
     private final ThreadPoolExecutor workers=new ThreadPoolExecutor(0,4,10,TimeUnit.SECONDS,
             new SynchronousQueue<>(),r->new Thread(r,"friday-lan-http"));
@@ -48,10 +50,12 @@ final class LanMediaServer {
     }
     synchronized void start(){
         if(running)return;running=true;
+        player.setMediaEventListener(mediaEvent);
         acceptThread=new Thread(this::acceptLoop,"friday-lan-accept");acceptThread.start();
     }
     synchronized void stop(){
         running=false;listening=false;discovery=false;
+        player.removeMediaEventListener(mediaEvent);gena.stop();
         close(server);
         for(Socket s:clients)close(s);
         workers.shutdownNow();
@@ -78,7 +82,7 @@ final class LanMediaServer {
             }
         }catch(IOException|RuntimeException ignored){}
         finally{
-            synchronized(this){running=false;listening=false;server=null;workers.shutdownNow();releaseMulticast();}
+            synchronized(this){running=false;listening=false;server=null;workers.shutdownNow();player.removeMediaEventListener(mediaEvent);gena.stop();releaseMulticast();}
             for(Socket c:clients)close(c);
         }
     }
@@ -129,10 +133,12 @@ final class LanMediaServer {
             }catch(IOException|RuntimeException e){
                 close(socket);socket=new MulticastSocket();
             }
-            socket.setTimeToLive(1);socket.setSoTimeout(1000);
-            long next=0;byte[] buffer=new byte[MAX_HEADER+1];
+            socket.setTimeToLive(4);socket.setSoTimeout(1000);
+            long next=0;boolean repeat=true;
+            long eventPoll=0;byte[] buffer=new byte[MAX_HEADER+1];
             while(running){
                 long now=System.nanoTime();
+                if(now>=eventPoll){gena.request();eventPoll=now+TimeUnit.SECONDS.toNanos(1);}
                 if(now>=next){
                     InetAddress ip=localAddress();
                     address=ip==null?"":ip.getHostAddress();
@@ -144,7 +150,7 @@ final class LanMediaServer {
                             announce(socket,group,location,true);discovery=true;
                         }catch(IOException|RuntimeException ignored){discovery=false;}
                     }else discovery=false;
-                    next=now+TimeUnit.SECONDS.toNanos(30);
+                    next=now+TimeUnit.SECONDS.toNanos(repeat?1:30);repeat=false;
                 }
                 if(!joined){Thread.sleep(1000);continue;}
                 DatagramPacket p=new DatagramPacket(buffer,buffer.length);
@@ -192,7 +198,7 @@ final class LanMediaServer {
         if(lines.length==0)throw new HttpError(400);
         String[] first=lines[0].split(" ");
         if(first.length!=3||(!"HTTP/1.1".equals(first[2])&&!"HTTP/1.0".equals(first[2]))
-                ||(!"GET".equals(first[0])&&!"POST".equals(first[0])))throw new HttpError(400);
+                ||(!"GET".equals(first[0])&&!"POST".equals(first[0])&&!"HEAD".equals(first[0])&&!"SUBSCRIBE".equals(first[0])&&!"UNSUBSCRIBE".equals(first[0])))throw new HttpError(400);
         String path=first[1];
         if(!path.startsWith("/")||path.startsWith("//")||path.length()>128||path.indexOf('?')>=0||path.indexOf('#')>=0)
             throw new HttpError(400);
@@ -210,7 +216,7 @@ final class LanMediaServer {
             long n=Long.parseLong(length);if(n>MAX_BODY)throw new HttpError(413);count=(int)n;
         }
         if("POST".equals(first[0])&&length==null)throw new HttpError(411);
-        if("GET".equals(first[0])&&count!=0)throw new HttpError(400);
+        if(!"POST".equals(first[0])&&count!=0)throw new HttpError(400);
         byte[] body=new byte[count];int pos=0;
         while(pos<count){
             if(System.nanoTime()>deadline)throw new HttpError(408);
@@ -233,15 +239,16 @@ final class LanMediaServer {
         if(host.equalsIgnoreCase(local+":"+PORT)||host.equalsIgnoreCase(local))return true;
         return socket.getInetAddress().isLoopbackAddress()&&("localhost:"+PORT).equalsIgnoreCase(host);
     }
-    private static void reply(OutputStream out,int code,String type,String body)throws IOException{
+    private static void reply(OutputStream out,int code,String type,String body)throws IOException{reply(out,code,type,body,false);}
+    private static void reply(OutputStream out,int code,String type,String body,boolean head)throws IOException{
         byte[] bytes=body.getBytes(StandardCharsets.UTF_8);
         String reason=code==200?"OK":code==400?"Bad Request":code==401?"Unauthorized":code==403?"Forbidden":
                 code==404?"Not Found":code==408?"Request Timeout":code==409?"Conflict":code==411?"Length Required":
-                code==413?"Payload Too Large":code==431?"Request Header Fields Too Large":"Internal Server Error";
+                code==412?"Precondition Failed":code==413?"Payload Too Large":code==431?"Request Header Fields Too Large":"Internal Server Error";
         String h="HTTP/1.1 "+code+" "+reason+"\r\nContent-Type: "+type+"; charset=utf-8\r\nContent-Length: "+bytes.length
                 +"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
                 +"Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\n\r\n";
-        out.write(h.getBytes(StandardCharsets.US_ASCII));out.write(bytes);out.flush();
+        out.write(h.getBytes(StandardCharsets.US_ASCII));if(!head)out.write(bytes);out.flush();
     }
     private void serve(Socket socket){
         try(Socket c=socket){
@@ -249,7 +256,7 @@ final class LanMediaServer {
             try{
                 Request r=readRequest(new BufferedInputStream(c.getInputStream(),2048));
                 if(!running||!hostAllowed(r.header("host"),c)||!originAllowed(r.header("origin"),r.header("host")))throw new HttpError(403);
-                dispatch(r,out);
+                dispatch(r,out,c.getInetAddress());
             }catch(HttpError e){reply(out,e.code,"text/plain","Richiesta rifiutata");}
             catch(SocketTimeoutException e){reply(out,408,"text/plain","Timeout");}
             catch(Exception e){reply(out,400,"text/plain","Richiesta non valida");}
@@ -273,7 +280,18 @@ final class LanMediaServer {
         }
         if(depth!=0||quoted)throw new HttpError(400);
     }
-    private void dispatch(Request r,OutputStream out)throws Exception{
+    private void dispatch(Request r,OutputStream out,InetAddress peer)throws Exception{
+        if("SUBSCRIBE".equals(r.method)||"UNSUBSCRIBE".equals(r.method)){subscription(r,out,peer);return;}
+        if("HEAD".equals(r.method)){
+            switch(r.path){
+                case "/":reply(out,200,"text/html",PAGE,true);return;
+                case "/description.xml":reply(out,200,"text/xml",DlnaProtocol.description(udn),true);return;
+                case "/avtransport.xml":reply(out,200,"text/xml",DlnaProtocol.scpd(DlnaProtocol.AV),true);return;
+                case "/rendering.xml":reply(out,200,"text/xml",DlnaProtocol.scpd(DlnaProtocol.RC),true);return;
+                case "/connection.xml":reply(out,200,"text/xml",DlnaProtocol.scpd(DlnaProtocol.CM),true);return;
+                default:reply(out,404,"text/plain","",true);return;
+            }
+        }
         if(r.path.startsWith("/api/")){
             if(!pinMatches(r.header("x-friday-pin"),FridayPrefs.lanMediaPin(context)))throw new HttpError(401);
             if("GET".equals(r.method)&&"/api/status".equals(r.path)){reply(out,200,"application/json",webStatus().toString());return;}
@@ -289,7 +307,7 @@ final class LanMediaServer {
                 }else if("/api/control".equals(r.path))ok=webControl(args);
                 else throw new HttpError(404);
             }
-            reply(out,ok?200:409,"application/json",webStatus().put("ok",ok).toString());return;
+            reply(out,ok?200:409,"application/json",webStatus().put("ok",ok).toString());gena.request();return;
         }
         if("GET".equals(r.method)){
             switch(r.path){
@@ -305,7 +323,7 @@ final class LanMediaServer {
                 "/connection/control".equals(r.path)?DlnaProtocol.CM:null;
         if(service==null)throw new HttpError(404);
         String type=r.header("content-type");
-        if(!contentType(type,"text/xml"))throw new HttpError(400);
+        if(!contentType(type,"text/xml")&&!contentType(type,"application/xml"))throw new HttpError(400);
         try{
             DlnaProtocol.Action a=DlnaProtocol.parseSoap(r.body);
             String action=r.header("soapaction"),expected=a.service+"#"+a.name;
@@ -313,8 +331,60 @@ final class LanMediaServer {
             String body;
             synchronized(mediaLock){if(!running)throw new SoapError(701,"Transition not available");body=soap(a);}
             reply(out,200,"text/xml",body);
-        }catch(SoapError e){reply(out,500,"text/xml",DlnaProtocol.fault(e.code,e.getMessage()));}
-        catch(Exception e){reply(out,500,"text/xml",DlnaProtocol.fault(402,"Invalid Args"));}
+            gena.request();
+        }catch(SoapError e){FridayLog.soapFailure(r.path,e,e.code);reply(out,500,"text/xml",DlnaProtocol.fault(e.code,e.getMessage()));}
+        catch(Exception e){FridayLog.soapFailure(r.path,e,402);reply(out,500,"text/xml",DlnaProtocol.fault(402,"Invalid Args"));}
+    }
+    private static String eventService(String path){
+        switch(path){
+            case "/avtransport/event":return DlnaProtocol.AV;
+            case "/rendering/event":return DlnaProtocol.RC;
+            case "/connection/event":return DlnaProtocol.CM;
+            default:return null;
+        }
+    }
+    private static void subscriptionReply(OutputStream out,String sid,int timeout)throws IOException{
+        String h="HTTP/1.1 200 OK\r\nSERVER: "+DlnaProtocol.SERVER+"\r\nDATE: "+DlnaProtocol.httpDate()
+                +(sid==null?"":"\r\nSID: "+sid+"\r\nTIMEOUT: Second-"+timeout)
+                +"\r\nCONTENT-LENGTH: 0\r\nConnection: close\r\n\r\n";
+        out.write(h.getBytes(StandardCharsets.US_ASCII));out.flush();
+    }
+    private void subscription(Request r,OutputStream out,InetAddress peer)throws Exception{
+        String service=eventService(r.path);if(service==null)throw new HttpError(404);
+        String sid=r.header("sid"),nt=r.header("nt"),callback=r.header("callback");
+        if("UNSUBSCRIBE".equals(r.method)){
+            if(sid==null||nt!=null||callback!=null||!gena.remove(service,sid,peer))throw new HttpError(412);
+            subscriptionReply(out,null,0);return;
+        }
+        int seconds;
+        try{seconds=DlnaProtocol.timeout(r.header("timeout"));}catch(IllegalArgumentException e){throw new HttpError(412);}
+        if(sid!=null){
+            if(nt!=null||callback!=null||!gena.renew(service,sid,peer,seconds))throw new HttpError(412);
+            subscriptionReply(out,sid,seconds);return;
+        }
+        if(!"upnp:event".equalsIgnoreCase(nt)||callback==null)throw new HttpError(412);
+        DlnaProtocol.Callback target;
+        try{target=DlnaProtocol.callback(callback);}catch(Exception e){throw new HttpError(412);}
+        GenaSubscriptions.Subscription sub=gena.add(service,target,peer,seconds);
+        if(sub==null)throw new HttpError(412);
+        try{subscriptionReply(out,sub.sid,seconds);}
+        catch(IOException e){gena.discard(sub);throw e;}
+        gena.activate(sub);
+    }
+    private String transportState(RadioPlayer.Snapshot s,boolean own){
+        return !own?(pendingUri.isEmpty()?"NO_MEDIA_PRESENT":"STOPPED"):
+                s.state==RadioPlayer.State.PLAYING?"PLAYING":s.state==RadioPlayer.State.PREPARING?"TRANSITIONING":"PAUSED_PLAYBACK";
+    }
+    private String eventBody(String service){
+        if(DlnaProtocol.CM.equals(service))return DlnaProtocol.connectionEvent();
+        if(DlnaProtocol.RC.equals(service)){
+            AudioManager a=audio();return DlnaProtocol.lastChange(DlnaProtocol.renderingEvent(volume(),a!=null&&a.isStreamMute(AudioManager.STREAM_MUSIC)));
+        }
+        synchronized(mediaLock){
+            RadioPlayer.Snapshot s=player.snapshot();
+            boolean own="dlna".equals(s.source)&&s.generation==pendingGeneration&&s.state!=RadioPlayer.State.IDLE;
+            return DlnaProtocol.lastChange(DlnaProtocol.transportEvent(transportState(s,own),pendingUri,pendingMetadata,!pendingUri.isEmpty()));
+        }
     }
     private AudioManager audio(){return context.getSystemService(AudioManager.class);}
     private int volume(){
@@ -325,7 +395,7 @@ final class LanMediaServer {
     private boolean setVolume(int percent){
         AudioManager a=audio();if(a==null)return false;
         a.setStreamVolume(AudioManager.STREAM_MUSIC,Math.round(a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)*percent/100f),0);
-        return true;
+        gena.request();return true;
     }
     private JSONObject webStatus()throws Exception{
         RadioPlayer.Snapshot s=player.snapshot();
@@ -351,8 +421,14 @@ final class LanMediaServer {
     private static void require(boolean ok,int code,String reason)throws SoapError{if(!ok)throw new SoapError(code,reason);}
     private String soap(DlnaProtocol.Action a)throws Exception{
         if(DlnaProtocol.CM.equals(a.service)){
-            if("GetProtocolInfo".equals(a.name))return DlnaProtocol.response(a,"Source","","Sink",DlnaProtocol.SINK);
-            throw new SoapError(401,"Invalid Action");
+            switch(a.name){
+                case "GetProtocolInfo":return DlnaProtocol.response(a,"Source","","Sink",DlnaProtocol.SINK);
+                case "GetCurrentConnectionIDs":return DlnaProtocol.response(a,"ConnectionIDs","0");
+                case "GetCurrentConnectionInfo":
+                    require("0".equals(a.get("ConnectionID")),706,"Invalid Connection Reference");
+                    return DlnaProtocol.response(a,"RcsID","0","AVTransportID","0","ProtocolInfo","","PeerConnectionManager","","PeerConnectionID","-1","Direction","Input","Status","OK");
+                default:throw new SoapError(401,"Invalid Action");
+            }
         }
         require("0".equals(a.get("InstanceID")),718,"Invalid InstanceID");
         if(DlnaProtocol.RC.equals(a.service)){
@@ -373,6 +449,12 @@ final class LanMediaServer {
         switch(a.name){
             case "SetAVTransportURI":{
                 String uri=a.get("CurrentURI");
+                if(!a.args.containsKey("CurrentURI"))throw new SoapError(402,"Invalid Args");
+                if(uri.isEmpty()){
+                    if(own)player.stopExternal();
+                    pendingUri=pendingMetadata=pendingTitle=pendingArtist="";pendingGeneration=-1;
+                    return DlnaProtocol.response(a);
+                }
                 try{LanMediaUrl.checked(uri,InetAddress::getAllByName);}catch(Exception e){throw new SoapError(716,"Resource not found");}
                 if(!running)throw new SoapError(701,"Transition not available");
                 player.stopExternal();
@@ -395,9 +477,11 @@ final class LanMediaServer {
                 require("REL_TIME".equals(a.get("Unit")),710,"Seek mode not supported");
                 require(own&&player.seekMs(DlnaProtocol.parseTime(a.get("Target"))),711,"Illegal seek target");return DlnaProtocol.response(a);
             case "GetTransportInfo":
-                String state=!own?(pendingUri.isEmpty()?"NO_MEDIA_PRESENT":"STOPPED"):
-                        s.state==RadioPlayer.State.PLAYING?"PLAYING":s.state==RadioPlayer.State.PREPARING?"TRANSITIONING":"PAUSED_PLAYBACK";
-                return DlnaProtocol.response(a,"CurrentTransportState",state,"CurrentTransportStatus","OK","CurrentSpeed","1");
+                return DlnaProtocol.response(a,"CurrentTransportState",transportState(s,own),"CurrentTransportStatus","OK","CurrentSpeed","1");
+            case "GetCurrentTransportActions":
+                return DlnaProtocol.response(a,"Actions",DlnaProtocol.actions(!pendingUri.isEmpty()));
+            case "GetTransportSettings":
+                return DlnaProtocol.response(a,"PlayMode","NORMAL","RecQualityMode","NOT_IMPLEMENTED");
             case "GetPositionInfo":
                 String duration=DlnaProtocol.time(own?s.durationMs:0),position=DlnaProtocol.time(own?s.positionMs:0);
                 return DlnaProtocol.response(a,"Track",pendingUri.isEmpty()?"0":"1","TrackDuration",duration,

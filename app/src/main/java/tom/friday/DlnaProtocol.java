@@ -1,10 +1,9 @@
 package tom.friday;
 
-import java.io.*;
+import java.net.URI;
+import java.net.InetAddress;
+import java.text.SimpleDateFormat;
 import java.util.*;
-import javax.xml.parsers.DocumentBuilderFactory;
-import org.w3c.dom.*;
-import org.xml.sax.InputSource;
 
 /** Small, bounded UPnP MediaRenderer wire codec. No Android dependency. */
 final class DlnaProtocol {
@@ -13,8 +12,8 @@ final class DlnaProtocol {
     static final String RC="urn:schemas-upnp-org:service:RenderingControl:1";
     static final String CM="urn:schemas-upnp-org:service:ConnectionManager:1";
     static final String SOAP="http://schemas.xmlsoap.org/soap/envelope/";
-    static final String SERVER="Android/10 UPnP/1.0 Friday/0.7.0";
-    static final String SINK="http-get:*:video/mp4:*,http-get:*:video/x-matroska:*,http-get:*:video/webm:*,http-get:*:application/vnd.apple.mpegurl:*,http-get:*:audio/mpeg:*,http-get:*:audio/mp4:*,http-get:*:audio/aac:*,http-get:*:audio/flac:*,http-get:*:audio/ogg:*,http-get:*:audio/wav:*";
+    static final String SERVER="Android/10 UPnP/1.0 Friday/0.7.1";
+    static final String SINK="http-get:*:video/mp4:*,http-get:*:video/x-matroska:*,http-get:*:video/webm:*,http-get:*:video/mpeg:*,http-get:*:video/3gpp:*,http-get:*:application/vnd.apple.mpegurl:*,http-get:*:audio/mpeg:*,http-get:*:audio/mp4:*,http-get:*:audio/aac:*,http-get:*:audio/x-m4a:*,http-get:*:audio/flac:*,http-get:*:audio/ogg:*,http-get:*:audio/wav:*,http-get:*:audio/L16:*";
     private static final String XML="<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
     static String escape(String s){
         if(s==null)return "";
@@ -31,11 +30,20 @@ final class DlnaProtocol {
         return out.toString();
     }
     static String description(String udn){
-        return XML+"<root xmlns=\"urn:schemas-upnp-org:device-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion>"
+        return XML+"<root xmlns=\"urn:schemas-upnp-org:device-1-0\" xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\" xmlns:pnpx=\"http://schemas.microsoft.com/windows/pnpx/2005/11\" xmlns:df=\"http://schemas.microsoft.com/windows/2008/09/devicefoundation\"><specVersion><major>1</major><minor>0</minor></specVersion>"
                 +"<device><deviceType>"+DEVICE+"</deviceType><friendlyName>Friday Smart Clock</friendlyName>"
-                +"<manufacturer>Friday</manufacturer><modelName>Friday Smart Clock</modelName><modelNumber>0.7.0</modelNumber><UDN>"+escape(udn)+"</UDN>"
+                +"<dlna:X_DLNADOC>DMR-1.50</dlna:X_DLNADOC><pnpx:X_compatibleId>MS_DigitalMediaDeviceClass_DMR_V001</pnpx:X_compatibleId><df:X_deviceCategory>Multimedia.DMR</df:X_deviceCategory>"
+                +"<manufacturer>Friday</manufacturer><modelDescription>Friday Smart Clock Media Renderer</modelDescription><modelName>Friday Smart Clock</modelName><modelNumber>0.7.1</modelNumber><serialNumber>"+serial(udn)+"</serialNumber><UDN>"+escape(udn)+"</UDN>"
                 +"<serviceList>"+service(AV,"AVTransport","avtransport")+service(RC,"RenderingControl","rendering")
                 +service(CM,"ConnectionManager","connection")+"</serviceList><presentationURL>/</presentationURL></device></root>";
+    }
+    private static String serial(String udn){
+        try{return UUID.fromString(udn.substring(5)).toString().replace("-","");}
+        catch(RuntimeException e){return "Friday";}
+    }
+    static String httpDate(){
+        SimpleDateFormat f=new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'",Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("GMT"));return f.format(new Date());
     }
     private static String service(String type,String id,String path){
         return "<service><serviceType>"+type+"</serviceType><serviceId>urn:upnp-org:serviceId:"+id+"</serviceId><SCPDURL>/"+path
@@ -57,63 +65,192 @@ final class DlnaProtocol {
     }
     static String searchReply(String udn,String target,String location){
         return "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=60\r\nEXT:\r\nLOCATION: "+location
-                +"\r\nSERVER: "+SERVER+"\r\nST: "+target+"\r\nUSN: "+usn(udn,target)+"\r\n\r\n";
+                +"\r\nSERVER: "+SERVER+"\r\nST: "+target+"\r\nUSN: "+usn(udn,target)+"\r\nDATE: "+httpDate()+"\r\nCONTENT-LENGTH: 0\r\n\r\n";
     }
     static String notify(String udn,String target,String location,boolean alive){
         return "NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nNT: "+target+"\r\nNTS: ssdp:"
                 +(alive?"alive":"byebye")+"\r\nUSN: "+usn(udn,target)
                 +(alive?"\r\nCACHE-CONTROL: max-age=60\r\nLOCATION: "+location+"\r\nSERVER: "+SERVER:"")+"\r\n\r\n";
     }
-    private static Document parseXml(String s)throws Exception{
-        if(s==null||s.length()>32768||s.toUpperCase(Locale.ROOT).contains("<!DOCTYPE")||
-                s.toUpperCase(Locale.ROOT).contains("<!ENTITY"))throw new IllegalArgumentException("XML");
-        DocumentBuilderFactory f=DocumentBuilderFactory.newInstance();f.setNamespaceAware(true);f.setExpandEntityReferences(false);
-        for(String feature:new String[]{"http://xml.org/sax/features/external-general-entities","http://xml.org/sax/features/external-parameter-entities"}){
-            try{f.setFeature(feature,false);}catch(javax.xml.parsers.ParserConfigurationException ignored){}
-        }
-        javax.xml.parsers.DocumentBuilder b=f.newDocumentBuilder();
-        b.setEntityResolver((pub,sys)->{throw new org.xml.sax.SAXException("External entity");});
-        b.setErrorHandler(new org.xml.sax.helpers.DefaultHandler(){
-            @Override public void error(org.xml.sax.SAXParseException e)throws org.xml.sax.SAXException{throw e;}
-            @Override public void fatalError(org.xml.sax.SAXParseException e)throws org.xml.sax.SAXException{throw e;}
-        });
-        Document doc=b.parse(new InputSource(new StringReader(s)));
-        // Bound tree traversal before getTextContent() (which may recurse).
-        Node root=doc.getDocumentElement(),n=root;int depth=1,count=0;
-        while(n!=null){
-            if(depth>32||++count>4096)throw new IllegalArgumentException("XML structure");
-            if(n.getFirstChild()!=null){n=n.getFirstChild();depth++;continue;}
-            while(n!=root&&n.getNextSibling()==null){n=n.getParentNode();depth--;}
-            if(n==root)break;
-            n=n.getNextSibling();
-        }
-        return doc;
+    // Bounded XML subset used for SOAP and DIDL. No platform XML parser, DTD,
+    // custom entities, external resources or parser-dependent namespace behavior.
+    private static IllegalArgumentException badXml(){return new IllegalArgumentException("Invalid XML");}
+    private static boolean ws(char c){return c==' '||c=='\t'||c=='\r'||c=='\n';}
+    private static boolean validChar(int c){
+        return c==9||c==10||c==13||c>=32&&c<=0xd7ff||c>=0xe000&&c<=0xfffd||c>=0x10000&&c<=0x10ffff;
     }
-    private static Element child(Element parent,String local){
-        for(Node n=parent.getFirstChild();n!=null;n=n.getNextSibling())
-            if(n instanceof Element&&(local.equals(n.getLocalName())||local.equals(n.getNodeName())))return (Element)n;
-        return null;
+    private static String decode(String value){
+        StringBuilder out=new StringBuilder(value.length());
+        for(int i=0;i<value.length();){
+            int c=value.codePointAt(i);i+=Character.charCount(c);
+            if(c=='&'){
+                int end=value.indexOf(';',i);
+                if(end<0||end-i>16)throw badXml();
+                String e=value.substring(i,end);i=end+1;
+                switch(e){
+                    case "amp":c='&';break;case "lt":c='<';break;case "gt":c='>';break;
+                    case "quot":c='"';break;case "apos":c='\'';break;
+                    default:
+                        if(!e.startsWith("#"))throw badXml();
+                        boolean hex=e.startsWith("#x");
+                        String digits=e.substring(hex?2:1);
+                        if(digits.isEmpty()||!digits.matches(hex?"[0-9a-fA-F]+":"[0-9]+"))throw badXml();
+                        try{c=Integer.parseInt(digits,hex?16:10);}catch(NumberFormatException ex){throw badXml();}
+                }
+            }
+            if(!validChar(c))throw badXml();out.appendCodePoint(c);
+        }
+        return out.toString();
     }
+    private static final class Element {
+        final String name,local,ns;
+        final Element parent;
+        final Map<String,String> namespaces;
+        final List<Element> children=new ArrayList<>();
+        final List<Object> content=new ArrayList<>();
+        Element(String name,Element parent,Map<String,String> namespaces){
+            this.name=name;this.parent=parent;this.namespaces=namespaces;
+            int colon=name.indexOf(':');local=colon<0?name:name.substring(colon+1);
+            ns=namespace(colon<0?"":name.substring(0,colon));
+        }
+        String namespace(String prefix){
+            if("xml".equals(prefix))return "http://www.w3.org/XML/1998/namespace";
+            for(Element n=this;n!=null;n=n.parent)if(n.namespaces.containsKey(prefix)){
+                String v=n.namespaces.get(prefix);if(!prefix.isEmpty()&&v.isEmpty())throw badXml();return v;
+            }
+            if(prefix.isEmpty())return "";throw badXml();
+        }
+        Element child(String local,String ns){
+            Element result=null;
+            for(Element e:children)if(local.equals(e.local)&&ns.equals(e.ns)){
+                if(result!=null)throw badXml();result=e;
+            }
+            return result;
+        }
+        Element find(String local){
+            if(local.equals(this.local))return this;
+            for(Element e:children){Element found=e.find(local);if(found!=null)return found;}
+            return null;
+        }
+        void appendText(StringBuilder out){
+            for(Object part:content)if(part instanceof Element)((Element)part).appendText(out);else out.append((String)part);
+        }
+        String text(){StringBuilder b=new StringBuilder();appendText(b);return b.toString();}
+    }
+    private static final class Xml {
+        final String input;
+        final ArrayDeque<Element> stack=new ArrayDeque<>();
+        int p,count;Element root;
+        Xml(String input){
+            if(input==null||input.length()>32768)throw badXml();
+            this.input=input;
+            if(input.startsWith("\ufeff"))p++;
+        }
+        void node(){if(++count>4096)throw badXml();}
+        boolean at(String token){return input.startsWith(token,p);}
+        void skip(){while(p<input.length()&&ws(input.charAt(p)))p++;}
+        void expect(char c){if(p>=input.length()||input.charAt(p++)!=c)throw badXml();}
+        static boolean start(char c){return c=='_'||Character.isLetter(c);}
+        static boolean nameChar(char c){return start(c)||Character.isDigit(c)||c=='-'||c=='.'||c==':'||Character.getType(c)==Character.NON_SPACING_MARK;}
+        String name(){
+            int begin=p;
+            if(p>=input.length()||!start(input.charAt(p)))throw badXml();
+            while(p<input.length()&&nameChar(input.charAt(p)))p++;
+            String n=input.substring(begin,p);int colon=n.indexOf(':');
+            if(colon>=0&&(colon!=n.lastIndexOf(':')||colon==n.length()-1||!start(n.charAt(colon+1))))throw badXml();
+            return n;
+        }
+        String until(String end){
+            int i=input.indexOf(end,p);if(i<0)throw badXml();
+            String result=input.substring(p,i);p=i+end.length();return result;
+        }
+        String quoted(){
+            if(p>=input.length())throw badXml();
+            char quote=input.charAt(p++);if(quote!='\''&&quote!='"')throw badXml();
+            String raw=until(String.valueOf(quote));if(raw.indexOf('<')>=0)throw badXml();
+            return decode(raw);
+        }
+        void text(String value,boolean literal){
+            if(value.isEmpty())return;
+            node();
+            if(literal){
+                for(int i=0;i<value.length();){int c=value.codePointAt(i);if(!validChar(c))throw badXml();i+=Character.charCount(c);}
+            }else{
+                if(value.contains("]]>"))throw badXml();
+                value=decode(value);
+            }
+            if(stack.isEmpty()){
+                for(int i=0;i<value.length();i++)if(!ws(value.charAt(i)))throw badXml();
+            }else stack.peek().content.add(value);
+        }
+        Element parse(){
+            if(at("<?xml")&&p+5<input.length()&&ws(input.charAt(p+5))){
+                p+=5;until("?>");node();
+            }
+            while(p<input.length()){
+                if(at("<!--")){
+                    p+=4;String comment=until("-->");if(comment.contains("--")||comment.endsWith("-"))throw badXml();node();
+                }else if(at("<![CDATA[")){
+                    if(stack.isEmpty())throw badXml();
+                    p+=9;text(until("]]>"),true);
+                }else if(at("<!")||at("<?"))throw badXml();
+                else if(at("</")){
+                    p+=2;String n=name();skip();expect('>');
+                    if(stack.isEmpty()||!stack.pop().name.equals(n))throw badXml();
+                }else if(at("<")){
+                    p++;String n=name();node();
+                    if(stack.size()>=32)throw badXml();
+                    Map<String,String> attrs=new LinkedHashMap<>(),namespaces=new HashMap<>();
+                    boolean empty;
+                    while(true){
+                        int before=p;skip();
+                        if(at("/>")){p+=2;empty=true;break;}
+                        if(at(">")){p++;empty=false;break;}
+                        if(before==p)throw badXml();
+                        String key=name();skip();expect('=');skip();String val=quoted();node();
+                        if(attrs.put(key,val)!=null)throw badXml();
+                        if("xmlns".equals(key))namespaces.put("",val);
+                        else if(key.startsWith("xmlns:")){
+                            String prefix=key.substring(6);
+                            if("xmlns".equals(prefix)||"xml".equals(prefix)&&!"http://www.w3.org/XML/1998/namespace".equals(val)||val.isEmpty())throw badXml();
+                            namespaces.put(prefix,val);
+                        }
+                    }
+                    Element e=new Element(n,stack.peek(),namespaces);
+                    Set<String> expanded=new HashSet<>();
+                    for(String key:attrs.keySet()){
+                        if("xmlns".equals(key)||key.startsWith("xmlns:"))continue;
+                        int colon=key.indexOf(':');
+                        String ns=colon<0?"":e.namespace(key.substring(0,colon));
+                        if(!expanded.add(ns+"\u0000"+key.substring(colon+1)))throw badXml();
+                    }
+                    if(stack.isEmpty()){if(root!=null)throw badXml();root=e;}
+                    else{stack.peek().children.add(e);stack.peek().content.add(e);}
+                    if(!empty)stack.push(e);
+                }else{
+                    int end=input.indexOf('<',p);if(end<0)end=input.length();
+                    String value=input.substring(p,end);p=end;text(value,false);
+                }
+            }
+            if(root==null||!stack.isEmpty())throw badXml();return root;
+        }
+    }
+    private static Element parseXml(String s){return new Xml(s).parse();}
     static final class Action {
         final String service,name;final Map<String,String> args;
         Action(String s,String n,Map<String,String> a){service=s;name=n;args=Collections.unmodifiableMap(a);}
         String get(String key){return args.getOrDefault(key,"");}
     }
-    static Action parseSoap(String xml)throws Exception{
-        Element env=parseXml(xml).getDocumentElement(),body=child(env,"Body");
-        if(!"Envelope".equals(env.getLocalName())||!SOAP.equals(env.getNamespaceURI())||body==null||!SOAP.equals(body.getNamespaceURI()))
+    static Action parseSoap(String xml){
+        Element env=parseXml(xml),body=env.child("Body",SOAP);
+        if(!"Envelope".equals(env.local)||!SOAP.equals(env.ns)||body==null||body.children.size()!=1)
             throw new IllegalArgumentException("SOAP");
-        Element action=null;
-        for(Node n=body.getFirstChild();n!=null;n=n.getNextSibling())if(n instanceof Element){
-            if(action!=null)throw new IllegalArgumentException("SOAP action");action=(Element)n;
-        }
-        if(action==null)throw new IllegalArgumentException("SOAP action");
-        String service=action.getNamespaceURI(),name=action.getLocalName();
+        Element action=body.children.get(0);
+        String service=action.ns,name=action.local;
         if(!AV.equals(service)&&!RC.equals(service)&&!CM.equals(service))throw new IllegalArgumentException("SOAP service");
         Map<String,String> args=new LinkedHashMap<>();
-        for(Node n=action.getFirstChild();n!=null;n=n.getNextSibling())if(n instanceof Element){
-            String key=n.getLocalName();if(key==null)key=n.getNodeName();
-            if(args.size()>=24||args.put(key,n.getTextContent().trim())!=null)throw new IllegalArgumentException("SOAP arguments");
+        for(Element arg:action.children){
+            if(args.size()>=24||args.put(arg.local,arg.text().trim())!=null)throw new IllegalArgumentException("SOAP arguments");
         }
         return new Action(service,name,args);
     }
@@ -130,15 +267,13 @@ final class DlnaProtocol {
         return out.toString().trim();
     }
     static Metadata metadata(String raw){
-        if(raw==null||raw.isEmpty())return new Metadata("","");
+        if(raw==null||raw.isEmpty()||raw.length()>32768)return new Metadata("","");
         try{
             String s=raw.trim();
             for(int i=0;i<2&&!s.startsWith("<")&&s.startsWith("&");i++)
-                s=parseXml("<x>"+s+"</x>").getDocumentElement().getTextContent().trim();
-            Document d=parseXml(s);
-            NodeList titles=d.getElementsByTagNameNS("*","title"),artists=d.getElementsByTagNameNS("*","artist");
-            return new Metadata(text(titles.getLength()==0?"":titles.item(0).getTextContent(),256),
-                    text(artists.getLength()==0?"":artists.item(0).getTextContent(),256));
+                s=decode(s).trim();
+            Element d=parseXml(s),title=d.find("title"),artist=d.find("artist");
+            return new Metadata(text(title==null?"":title.text(),256),text(artist==null?"":artist.text(),256));
         }catch(Exception e){return new Metadata("","");}
     }
     static long parseTime(String value){
@@ -170,7 +305,7 @@ final class DlnaProtocol {
                 +code+"</errorCode><errorDescription>"+escape(reason)+"</errorDescription></UPnPError></detail></s:Fault>");
     }
     // Compact SCPD table: action | in arguments | out arguments. Each variable is
-    // declared once; minimal non-evented renderer (no GENA subscriptions).
+    // declared once; LastChange is evented through GENA.
     private static final String[][] AV_ACTIONS={
         {"SetAVTransportURI","InstanceID,CurrentURI,CurrentURIMetaData",""},
         {"Play","InstanceID,Speed",""},{"Pause","InstanceID",""},{"Stop","InstanceID",""},
@@ -178,11 +313,13 @@ final class DlnaProtocol {
         {"GetTransportInfo","InstanceID","CurrentTransportState,CurrentTransportStatus,CurrentSpeed"},
         {"GetPositionInfo","InstanceID","Track,TrackDuration,TrackMetaData,TrackURI,RelTime,AbsTime,RelCount,AbsCount"},
         {"GetMediaInfo","InstanceID","NrTracks,MediaDuration,CurrentURI,CurrentURIMetaData,NextURI,NextURIMetaData,PlayMedium,RecordMedium,WriteStatus"},
-        {"GetDeviceCapabilities","InstanceID","PlayMedia,RecMedia,RecQualityModes"}
+        {"GetDeviceCapabilities","InstanceID","PlayMedia,RecMedia,RecQualityModes"},
+        {"GetCurrentTransportActions","InstanceID","Actions"},{"GetTransportSettings","InstanceID","PlayMode,RecQualityMode"}
     };
     private static final String[][] RC_ACTIONS={{"GetVolume","InstanceID,Channel","CurrentVolume"},{"SetVolume","InstanceID,Channel,DesiredVolume",""},
         {"GetMute","InstanceID,Channel","CurrentMute"},{"SetMute","InstanceID,Channel,DesiredMute",""}};
-    private static final String[][] CM_ACTIONS={{"GetProtocolInfo","","Source,Sink"}};
+    private static final String[][] CM_ACTIONS={{"GetProtocolInfo","","Source,Sink"},{"GetCurrentConnectionIDs","","ConnectionIDs"},
+        {"GetCurrentConnectionInfo","ConnectionID","RcsID,AVTransportID,ProtocolInfo,PeerConnectionManager,PeerConnectionID,Direction,Status"}};
     private static String variable(String arg){
         switch(arg){
             case "InstanceID":return "A_ARG_TYPE_InstanceID";
@@ -216,6 +353,17 @@ final class DlnaProtocol {
             case "CurrentMute":case "DesiredMute":return "Mute";
             case "Source":return "SourceProtocolInfo";
             case "Sink":return "SinkProtocolInfo";
+            case "Actions":return "CurrentTransportActions";
+            case "PlayMode":return "CurrentPlayMode";
+            case "RecQualityMode":return "CurrentRecordQualityMode";
+            case "ConnectionIDs":return "CurrentConnectionIDs";
+            case "ConnectionID":case "PeerConnectionID":return "A_ARG_TYPE_ConnectionID";
+            case "RcsID":return "A_ARG_TYPE_RcsID";
+            case "AVTransportID":return "A_ARG_TYPE_AVTransportID";
+            case "ProtocolInfo":return "A_ARG_TYPE_ProtocolInfo";
+            case "PeerConnectionManager":return "A_ARG_TYPE_ConnectionManager";
+            case "Direction":return "A_ARG_TYPE_Direction";
+            case "Status":return "A_ARG_TYPE_ConnectionStatus";
             default:return arg;
         }
     }
@@ -238,13 +386,59 @@ final class DlnaProtocol {
         }
         b.append("</actionList><serviceStateTable>");
         for(String v:vars){
-            String type=v.equals("A_ARG_TYPE_InstanceID")||v.equals("CurrentTrack")||v.equals("NumberOfTracks")?"ui4":v.equals("Volume")?"ui2":v.equals("Mute")?"boolean":v.endsWith("CounterPosition")?"i4":"string";
-            b.append("<stateVariable sendEvents=\"no\"><name>").append(v).append("</name><dataType>").append(type).append("</dataType>");
+            String type=v.equals("A_ARG_TYPE_InstanceID")||v.equals("CurrentTrack")||v.equals("NumberOfTracks")?"ui4":v.equals("Volume")?"ui2":v.equals("Mute")?"boolean":v.endsWith("CounterPosition")||v.equals("A_ARG_TYPE_ConnectionID")||v.equals("A_ARG_TYPE_RcsID")||v.equals("A_ARG_TYPE_AVTransportID")?"i4":"string";
+            b.append("<stateVariable sendEvents=\"").append(CM.equals(service)&&(v.equals("SourceProtocolInfo")||v.equals("SinkProtocolInfo")||v.equals("CurrentConnectionIDs"))?"yes":"no").append("\"><name>").append(v).append("</name><dataType>").append(type).append("</dataType>");
             if(v.equals("Volume"))b.append("<allowedValueRange><minimum>0</minimum><maximum>100</maximum><step>1</step></allowedValueRange>");
             if(v.equals("A_ARG_TYPE_Channel"))b.append("<allowedValueList><allowedValue>Master</allowedValue></allowedValueList>");
             if(v.equals("A_ARG_TYPE_SeekMode"))b.append("<allowedValueList><allowedValue>REL_TIME</allowedValue></allowedValueList>");
             b.append("</stateVariable>");
         }
+        if(AV.equals(service)||RC.equals(service))b.append("<stateVariable sendEvents=\"yes\"><name>LastChange</name><dataType>string</dataType></stateVariable>");
         return b.append("</serviceStateTable></scpd>").toString();
     }
+
+    static final class Callback{
+        final InetAddress address;final int port;final String target;
+        Callback(InetAddress address,int port,String target){this.address=address;this.port=port;this.target=target;}
+    }
+    static Callback callback(String header)throws Exception{
+        if(header==null||header.length()>8192)throw new IllegalArgumentException("callback");
+        int begin=header.indexOf('<'),end=header.indexOf('>',begin+1);
+        if(begin<0||end<0||!header.substring(0,begin).trim().isEmpty()||end-begin-1>512)throw new IllegalArgumentException("callback");
+        URI u=new URI(header.substring(begin+1,end));
+        String host=u.getHost();
+        if(!"http".equalsIgnoreCase(u.getScheme())||host==null||!host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")
+                ||u.getRawUserInfo()!=null||u.getRawFragment()!=null||u.getPort()==0||u.getPort()>65535)
+            throw new IllegalArgumentException("callback");
+        if(!u.getRawAuthority().equals(host+(u.getPort()<0?"":":"+u.getPort())))throw new IllegalArgumentException("callback");
+        byte[] bytes=new byte[4];String[] octets=host.split("\\.");
+        for(int i=0;i<4;i++){int n=Integer.parseInt(octets[i]);if(n>255||!Integer.toString(n).equals(octets[i]))throw new IllegalArgumentException("callback");bytes[i]=(byte)n;}
+        InetAddress ip=InetAddress.getByAddress(bytes);
+        if(!LanMediaUrl.privateV4(ip))throw new IllegalArgumentException("callback");
+        String path=u.getRawPath();if(path==null||path.isEmpty())path="/";
+        if(u.getRawQuery()!=null)path+="?"+u.getRawQuery();
+        for(int i=0;i<path.length();i++)if(path.charAt(i)<33||path.charAt(i)>126)throw new IllegalArgumentException("callback");
+        return new Callback(ip,u.getPort()<0?80:u.getPort(),path);
+    }
+    static int timeout(String value){
+        if(value==null||"Second-infinite".equalsIgnoreCase(value))return 1800;
+        if(!value.matches("(?i)Second-[0-9]{1,10}"))throw new IllegalArgumentException("timeout");
+        return (int)Math.max(300,Math.min(1800,Long.parseLong(value.substring(7))));
+    }
+    static String actions(boolean loaded){return loaded?"Play,Stop,Pause,Seek":"Play,Stop";}
+    static String transportEvent(String state,String uri,String metadata,boolean loaded){
+        return "<Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"><InstanceID val=\"0\">"
+                +val("TransportState",state)+val("TransportStatus","OK")+val("AVTransportURI",uri)
+                +val("CurrentTrackURI",uri)+val("CurrentTrackMetaData",metadata)+val("CurrentTransportActions",actions(loaded))
+                +"</InstanceID></Event>";
+    }
+    private static String val(String name,String value){return "<"+name+" val=\""+escape(value)+"\"/>";}
+    static String renderingEvent(int volume,boolean mute){
+        return "<Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/RCS/\"><InstanceID val=\"0\"><Volume channel=\"Master\" val=\""
+                +volume+"\"/><Mute channel=\"Master\" val=\""+(mute?1:0)+"\"/></InstanceID></Event>";
+    }
+    private static String property(String name,String value){return "<e:property><"+name+">"+escape(value)+"</"+name+"></e:property>";}
+    static String lastChange(String event){return propertyset(property("LastChange",event));}
+    static String connectionEvent(){return propertyset(property("SourceProtocolInfo","")+property("SinkProtocolInfo",SINK)+property("CurrentConnectionIDs","0"));}
+    private static String propertyset(String properties){return XML+"<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\">"+properties+"</e:propertyset>";}
 }

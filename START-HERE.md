@@ -1,3 +1,15 @@
+# Friday standalone — 0.7.1-alpha
+
+Candidate versionCode 8, package tom.friday, release/0.7.1, exact base a1adbc592306fca65eff7be52543e3f02338eafa (green CI). Owner reports physical 0.7.0 Now Playing, Web LAN, HLS/MP4 hardware decoding (AVC, 48.8 MB PSS), SSDP NOTIFY working; SOAP returns 402 before header validation and Windows PlayTo does not list the renderer.
+
+- Replaced platform-dependent SOAP/DIDL XML parser with bounded pure Java parser. Namespace scopes, prolog, comments, CDATA, empty tags and predefined/numeric entities supported; no DTD/custom entities. Input 32768 chars, stack depth 32, 4096 nodes (including attributes/comments), max 24 SOAP arguments. No javax.xml production parser. SOAP accepts text/xml or application/xml and logs only fixed control path, exception simple class, UPnP error code.
+- DMR-1.50, PnP-X and device foundation descriptors, UUID-derived serial, extended MIME list and AVTransport/ConnectionManager actions; empty SetAVTransportURI clears DLNA state without stopping unrelated sources. HEAD documents supported, no body. LastChange and ConnectionManager properties evented.
+- GENA new subscriptions, renewal/removal, max 4 per service, expiry 300–1800 s, SEQ starts 0, coalescing bounded worker with hard 2 s connect/write/read deadlines and failure eviction. Callback must be literal RFC1918 HTTP and match the subscribing peer; no DNS/redirects. SID also bound to peer/service. Initial event after response, subsequent updates from a separate observation-only player listener and volume/mute sampling approximately once a second in the existing SSDP loop. Removed on stop, sockets/executor closed. No URL/IP/title/PIN diagnostics. The receiver remains trusted-LAN only, DLNA unauthenticated, HTTP Web PIN unencrypted.
+- SSDP TTL 4, alive initial/repeat after ~1 s/30 s, DATE GMT and zero content length on M-SEARCH replies. MainActivity delayed refresh 400/1200 ms cancelled on pause/destroy.
+- Wake/voice/audio/radio/Web LAN playback unchanged; only the additional media observation listener in RadioPlayer. No new Gradle dependencies, permissions, C++/NDK changes. Tests cover XML syntax/limits, descriptors, HTTP bodyless methods, callback validation, subscription cap/peer binding, LastChange. CI does not prove Windows discovery, real Android SOAP or GENA interoperability; physical testing required.
+
+## Previous checkpoint
+
 # Friday standalone — 0.7.0-alpha
 
 Candidate versionCode 7, package tom.friday, release/0.7.0, exact main base 0.6.5 (57214d0d; green CI). Experimental local media renderer on the Lenovo Smart Clock 2. Hardware decode/codec support and actual network interoperability require physical testing.

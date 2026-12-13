@@ -48,21 +48,24 @@ final class RadioPlayer {
     private Context context;private Media media;
     private final Object prepareLock=new Object();
     private final Handler ui=new Handler(Looper.getMainLooper());
-    private Runnable listener;
+    private Runnable listener,mediaEventListener;
     private SurfaceHolder surface;
     private int videoWidth,videoHeight;
     private long uiDismissedGeneration=-1,uiOpenedGeneration=-1;
     private boolean mainVisible,playerVisible;
     private final Runnable changed=()->{
-        Runnable callback;
-        synchronized(this){callback=listener;}
+        Runnable callback,events;
+        synchronized(this){callback=listener;events=mediaEventListener;}
         if(callback!=null)callback.run();
+        if(events!=null)events.run();
     };
     synchronized void mainVisible(boolean visible){mainVisible=visible;}
     synchronized void playerVisible(boolean visible){playerVisible=visible;}
     synchronized void setListener(Runnable callback){listener=callback;if(callback!=null)changed();}
     synchronized void removeListener(Runnable callback){if(listener==callback)listener=null;}
-    private void changed(){if(listener!=null){ui.removeCallbacks(changed);ui.post(changed);}}
+    synchronized void setMediaEventListener(Runnable callback){mediaEventListener=callback;if(callback!=null)changed();}
+    synchronized void removeMediaEventListener(Runnable callback){if(mediaEventListener==callback)mediaEventListener=null;}
+    private void changed(){if(listener!=null||mediaEventListener!=null){ui.removeCallbacks(changed);ui.post(changed);}}
     synchronized void dismissUi(){uiDismissedGeneration=generation;}
     private boolean mayOpenUi(Context c){
         try{return mainVisible||Settings.canDrawOverlays(c);}catch(RuntimeException e){return mainVisible;}
