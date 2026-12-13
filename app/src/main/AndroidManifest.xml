@@ -4,10 +4,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="com.google.android.apps.cast.manager.CAST_MANAGER" />
 
     <application android:label="Friday" android:allowBackup="false"
-        android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar"
+        android:networkSecurityConfig="@xml/network_security_config" android:theme="@android:style/Theme.Material.NoActionBar"
         android:icon="@mipmap/ic_launcher">
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape">
             <intent-filter>
@@ -15,6 +18,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".PlayerActivity" android:exported="false" android:screenOrientation="landscape"
+            android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".FridayVoiceService" android:exported="false" />
         <service android:name=".TimedBridgeService" android:exported="false" android:process=":timed" />
     </application>

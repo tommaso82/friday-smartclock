@@ -2,7 +2,7 @@
 
 Friday is an independent Italian-language voice assistant for the **Lenovo Smart Clock 2** (CD-24502F, MT8167, Android 10, ARMv7, 1 GB RAM). It preserves the stock clock and uses Gemini Live to understand requests, local wake-word detection and supported device interfaces to execute them. It is an experimental sideloaded application, not an official Google or Lenovo product.
 
-**0.6.5-alpha · tom.friday · versionCode 6**
+**0.7.0-alpha · tom.friday · versionCode 7**
 
 - Local Hey Friday, Okay Nabu and Hey Jarvis wake words; persistent shared microphone and WebRTC VAD, symmetric 181-tap Kaiser FIR and improved scheduling tolerance.
 - Gemini Live audio, exclusive transient audio focus before connection, immediate persistent-mode cue and parallel Cast suspension, echo guards and natural conversation with bounded, configurable follow-ups (Essential, Natural, Continuous and optional wait/cap overrides) and no transcript/PCM logging. The persistent PCM queue allows up to 400 frames / 4 s.
@@ -11,6 +11,16 @@ Friday is an independent Italian-language voice assistant for the **Lenovo Smart
 - Direct HTTPS radio with 17 Italian presets, local MediaPlayer with a 10 s asynchronous preparation limit, voice suspension/resume; Radio Browser lookup for public HTTPS direct audio, with HLS restricted to trusted provider domains. No Home Assistant dashboard or Helios UI. No Cast media launch. No Google text-query fallback. No proprietary binaries in the repository.
 
 Radio URLs are never accepted from the model. The directory uses HTTPS, bounded responses, public-address validation and preflight redirects. Native MediaPlayer does its own network requests, DNS and HLS segment fetches: this is not a complete per-request SSRF sandbox. Preset and HLS redirects are restricted to trusted provider domains; public directory direct audio must pass every observed HTTPS/DNS check and a final audio MIME check for untrusted origins. Native DNS re-resolution and redirects are not fully controllable.
+
+## Local media (experimental)
+
+One Android MediaPlayer serves Friday radio, DLNA/UPnP MediaRenderer and the LAN Web panel. A dark bedside screen shows a clock and audio information or aspect-ratio-fitted hardware video, with touch controls, volume and VOD seek. Voice sessions suspend playback and resume VOD at its previous position; live radio can be refreshed after a long pause.
+
+Enable **Ricevitore DLNA e pannello Web LAN**, choose a new PIN, and press Avvia. The local address and port 8200 appear in Aggiorna stato. The receiver is disabled by default; it requires the Friday service to be running. Use **Apri player** for manual opening or grant the optional overlay authorization for automatic opening while stock clock is foreground.
+
+**Trusted private network only.** DLNA SOAP is intentionally unauthenticated for controller compatibility; the Web API uses a PIN, but plain HTTP does not encrypt it or media addresses. Do not forward the port or expose it to guests or the Internet. Incoming connections are limited to RFC1918 IPv4 and exact IPv4 loopback; Host/Origin checks and no CORS, four bounded HTTP workers, 8 KiB headers / 32 KiB bodies. SSDP uses multicast with periodic alive announcements and a byebye on shutdown; if port 1900 cannot be joined, announce-only discovery may not work with every controller. Minimal UPnP actions, no GENA event subscriptions or transcoding. Formats advertised are candidates, not a guarantee of decoder support.
+
+LAN media accepts HTTPS public/private and HTTP only to literal RFC1918 addresses, with address checks at every observed redirect. Android network security permits base cleartext for LAN playback but denies it on Gemini and Radio Browser domains; existing radio URL checks and Gemini WSS remain unchanged. Native MediaPlayer may issue independent DNS, redirect and HLS segment requests, so preflight is not a full network sandbox. Only play media from sources you trust. No raw titles, URLs, PINs, IPs or transcripts are written by the new Friday diagnostics; system/vendor media logs are outside our control. Media titles are displayed locally and may be included in Gemini tool responses when media status is requested.
 
 ## Install
 

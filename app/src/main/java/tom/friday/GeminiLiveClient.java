@@ -292,7 +292,7 @@ final class GeminiLiveClient implements VoiceSession {
                         if(focusAcquired)manager.abandonAudioFocusRequest(focusRequest);
                     }finally{
                         try{
-                            try{if(castAutoPaused)CastMedia.resumeAfterVoice(context);}
+                            try{if(castAutoPaused&&!RadioPlayer.INSTANCE.active())CastMedia.resumeAfterVoice(context);}
                             finally{RadioPlayer.INSTANCE.resumeAfterVoice(radioVoiceToken);}
                         }finally{
                             if(shared!=null)shared.endTurn(sharedToken);

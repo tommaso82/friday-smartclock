@@ -30,6 +30,21 @@ final class FridayPrefs {
     static int followupMax(Context c){return followupOverride(c,"followup_max",TurnPolicy.MAX_CHOICES);}
     static boolean listenCue(Context c){return get(c).getBoolean("listen_cue",true);}
     static int listenCueVolume(Context c){return WakeOptions.cueVolume(get(c).getInt("listen_cue_volume",WakeOptions.DEFAULT_CUE_VOLUME));}
+    static boolean lanMediaEnabled(Context c){
+        try{return get(c).getBoolean("lan_media_enabled",false);}catch(ClassCastException e){return false;}
+    }
+    static String lanMediaPin(Context c){
+        try{return LanMediaServer.sanitizePin(get(c).getString("lan_media_pin","0582"));}
+        catch(ClassCastException e){return "0582";}
+    }
+    static synchronized String dlnaUdn(Context c){
+        SharedPreferences p=get(c);String udn="";
+        try{
+            udn=p.getString("dlna_udn","");
+            if(udn.startsWith("uuid:")&&("uuid:"+java.util.UUID.fromString(udn.substring(5))).equals(udn))return udn;
+        }catch(RuntimeException ignored){}
+        udn="uuid:"+java.util.UUID.randomUUID();p.edit().putString("dlna_udn",udn).commit();return udn;
+    }
     static boolean webSearch(Context c){return get(c).getBoolean("web_search",false);}
     static boolean timed(Context c){return get(c).getBoolean("timed",false);}
     static String wakeLabel(Context c){return WakeOptions.label(wake(c));}

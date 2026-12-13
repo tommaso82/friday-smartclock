@@ -20,6 +20,17 @@ public final class FridayVoiceService extends Service {
     private volatile ConversationController persistent;
     private Thread loop;
     private boolean trialMode;
+    private static volatile LanMediaServer lanServer;
+    static String lanStatus(){LanMediaServer s=lanServer;return s==null?"Spento":s.statusText();}
+    private void configureLan(){
+        if(FridayPrefs.lanMediaEnabled(this)){
+            if(lanServer==null||!lanServer.isRunning()){
+                LanMediaServer old=lanServer;if(old!=null)old.stop();
+                LanMediaServer next=new LanMediaServer(this,FridayPrefs.dlnaUdn(this));lanServer=next;next.start();
+            }
+        }else stopLan();
+    }
+    private void stopLan(){LanMediaServer s=lanServer;lanServer=null;if(s!=null)s.stop();}
     private PowerManager.WakeLock lock;
     @Override public void onCreate(){
         super.onCreate();
@@ -52,6 +63,7 @@ public final class FridayVoiceService extends Service {
         }
         if (trialMode) return START_NOT_STICKY;
         if(FridayPrefs.key(this).isEmpty()){stopSelf();return START_NOT_STICKY;}
+        configureLan();
         if("talk".equals(action)){
             ConversationController p=persistent;
             if(voice!=null||(p!=null&&p.busy()))return START_NOT_STICKY;
@@ -150,6 +162,7 @@ public final class FridayVoiceService extends Service {
         stopped=true;running=false;status="Fermo";
         ConversationController p=persistent;if(p!=null)p.invalidate("service_stop");
         WakeWordListener w=wake;if(w!=null)w.stop();GeminiLiveClient v=voice;if(v!=null)v.cancel();
+        stopLan();
         RadioPlayer.INSTANCE.shutdown();
         if(lock!=null&&lock.isHeld())lock.release();
         stopForeground(true);super.onDestroy();

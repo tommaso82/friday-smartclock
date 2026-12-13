@@ -26,8 +26,8 @@ final class DeviceTools {
                 .put("percent",prop("INTEGER","Percentuale 0-100")),"percent"));
         a.put(function("set_auto_brightness","Attiva o disattiva la luminosità automatica, richiede autorizzazione WRITE_SETTINGS",new JSONObject()
                 .put("enabled",prop("BOOLEAN","Luminosità automatica attiva")),"enabled"));
-        a.put(function("get_media_status","Leggi lo stato della radio interna Friday o della riproduzione Cast già attiva",new JSONObject()));
-        a.put(function("control_media","Controlla la radio interna o una riproduzione Cast già attiva",new JSONObject()
+        a.put(function("get_media_status","Leggi lo stato del player interno Friday (radio, DLNA, Web LAN) o della riproduzione Cast già attiva",new JSONObject()));
+        a.put(function("control_media","Controlla il player interno o una riproduzione Cast già attiva",new JSONObject()
                 .put("action",prop("STRING","Azione media").put("enum",new JSONArray().put("pause").put("resume").put("stop").put("next").put("previous").put("seek")))
                 .put("position_seconds",prop("NUMBER","Posizione finita non negativa, obbligatoria per seek")),"action"));
         a.put(function("play_radio","Avvia una stazione radio in streaming tramite il player interno di Friday. Indica soltanto il nome della stazione, mai un URL",new JSONObject()
@@ -117,7 +117,7 @@ final class DeviceTools {
                 case "get_media_status":
                     return RadioPlayer.INSTANCE.active()?RadioPlayer.INSTANCE.status():CastMedia.get(ctx).put("source","cast");
                 case "control_media":
-                    return RadioPlayer.INSTANCE.active()?RadioPlayer.INSTANCE.control(CastMedia.action(a),radioToken):CastMedia.control(ctx,a).put("source","cast");
+                    return RadioPlayer.INSTANCE.active()?RadioPlayer.INSTANCE.control(a,radioToken):CastMedia.control(ctx,a).put("source","cast");
                 case "play_radio":{
                     Object value=a.opt("station");if(!(value instanceof String)||a.has("url"))throw new IllegalArgumentException("station");
                     long start=SystemClock.elapsedRealtime();
