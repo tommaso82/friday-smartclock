@@ -14,7 +14,7 @@ final class WakeOptions {
     static int cutoff(int value){return value>=10 && value<=99?value:0;}
     static float threshold(String model,int percent){
         int value=cutoff(percent);
-        return value==0?("jarvis".equals(model)?0.97f:"friday".equals(model)?0.66f:0.85f):value/100f;
+        return value==0?("jarvis".equals(model)?0.72f:"friday".equals(model)?0.55f:0.85f):value/100f;
     }
     static int remaining(int ignoreWindows){return Math.max(0,-ignoreWindows);}
 }

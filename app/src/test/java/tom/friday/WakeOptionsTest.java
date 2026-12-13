@@ -5,7 +5,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 public class WakeOptionsTest {
     @Test public void defaultsAndBounds(){
-        assertEquals(.66f,WakeOptions.threshold("friday",0),0f);
+        assertEquals(.55f,WakeOptions.threshold("friday",0),0f);
+        assertEquals(.72f,WakeOptions.threshold("jarvis",0),0f);
+        assertEquals(.55f,WakeOptions.threshold("friday",9),0f);
+        assertEquals(.66f,WakeOptions.threshold("friday",66),0f);
         assertEquals(.85f,WakeOptions.threshold("nabu",100),0f);
         assertEquals(.50f,WakeOptions.threshold("nabu",50),0f);
         assertEquals(0,WakeOptions.effect(-1));

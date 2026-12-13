@@ -16,6 +16,22 @@ public class NativeWakePipelineTest {
         for(int hz=0;hz<=7000;hz+=25)assertTrue("passband "+hz,amplitude(h,hz)>.99);
         for(int hz=8000;hz<=24000;hz+=25)assertTrue("stopband "+hz,amplitude(h,hz)<.001);
     }
+    @Test public void kaiserGeometryAndSymmetricConvolution(){
+        float[] h=StereoWakeFir.coefficients();
+        assertEquals(181,h.length);assertEquals(90,StereoWakeFir.DELAY);
+        for(int i=0;i<h.length;i++)assertEquals(h[i],h[h.length-1-i],0f);
+        short[] raw=new short[1920],out=new short[320];
+        for(int i=0;i<raw.length;i++)raw[i]=(short)(Math.sin(i*.17)*17000);
+        assertEquals(320,new StereoWakeFir(WakeCaptureOptions.MIX).process(raw,raw.length,out));
+        for(int i=0;i<out.length;i++){
+            int at=3*i+2;double expected=0;
+            for(int j=0;j<h.length;j++){
+                int k=at-(h.length-1-j);
+                if(k>=0)expected+=h[j]*((raw[2*k]+raw[2*k+1])*.5);
+            }
+            assertEquals(Math.round(expected),out[i],1);
+        }
+    }
     private static double amplitude(float[] h,int hz){
         double re=0,im=0;
         for(int i=0;i<h.length;i++){double a=2*Math.PI*hz*i/48000;re+=h[i]*Math.cos(a);im+=h[i]*Math.sin(a);}

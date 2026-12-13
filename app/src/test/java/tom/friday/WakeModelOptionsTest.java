@@ -8,9 +8,9 @@ public class WakeModelOptionsTest {
         assertEquals("Hey Jarvis",WakeOptions.label("jarvis"));
         assertEquals("wakeword/hey_jarvis.b64",WakeOptions.asset("jarvis"));
         assertEquals(5,WakeOptions.window("jarvis"));
-        assertEquals(.97f,WakeOptions.threshold("jarvis",0),0f);
+        assertEquals(.72f,WakeOptions.threshold("jarvis",0),0f);
         assertEquals(.80f,WakeOptions.threshold("jarvis",80),0f);
-        assertEquals(.66f,WakeOptions.threshold("friday",0),0f);
+        assertEquals(.55f,WakeOptions.threshold("friday",0),0f);
         assertEquals(.85f,WakeOptions.threshold("nabu",0),0f);
         assertEquals(10,WakeOptions.window("friday"));
         assertEquals(0,WakeOptions.index("unknown"));

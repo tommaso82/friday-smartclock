@@ -35,16 +35,43 @@ public class RadioCatalogTest {
     private static JSONObject station(String name,String url,String codec,int hls,int ok)throws Exception{
         return new JSONObject().put("name",name).put("url_resolved",url).put("codec",codec).put("hls",hls).put("lastcheckok",ok);
     }
-    @Test public void directoryPrefersAudioAndRejectsUntrustedOrigins()throws Exception{
+    @Test public void directoryPrefersPublicDirectAudioAndRestrictsHls()throws Exception{
         JSONArray a=new JSONArray()
-                .put(station("untrusted","https://example.invalid/jazz.mp3","MP3",0,1))
-                .put(station("broken","https://icy.unitedradio.it/Radio105.mp3","MP3",0,0))
-                .put(station("HLS","https://4c4b867c89244861ac216426883d1ad0.msvdn.net/radiodeejay/radiodeejay/play1.m3u8","AAC",1,1))
-                .put(station("Radio 105","https://icy.unitedradio.it/Radio105.mp3","MP3",0,1));
+                .put(station("broken","https://example.invalid/broken.mp3","MP3",0,0))
+                .put(station("untrusted HLS","https://example.invalid/live.m3u8","AAC",0,1))
+                .put(station("flagged HLS","https://example.invalid/live","AAC",1,1))
+                .put(station("trusted HLS","https://StreamCdnR11-abc.msvdn.net/live.m3u8","AAC",1,1))
+                .put(station("jazz","https://example.invalid/jazz.mp3","MP3",0,1));
         RadioCatalog.Station s=RadioCatalog.parseDirectory(a.toString(),PUBLIC);
-        assertNotNull(s);assertEquals("Radio 105",s.name);assertEquals("directory",s.source);
-        assertNull(RadioCatalog.parseDirectory(new JSONArray().put(station("other","https://example.invalid/a","AAC",0,1)).toString(),PUBLIC));
-        assertEquals("HLS",RadioCatalog.parseDirectory(new JSONArray().put(a.getJSONObject(2)).toString(),PUBLIC).name);
-        assertNull(RadioCatalog.parseDirectory(new JSONArray().put(station("unknown playlist","https://icy.unitedradio.it/other.m3u8","AAC",1,1)).toString(),PUBLIC));
+        assertNotNull(s);assertEquals("jazz",s.name);assertEquals("directory",s.source);assertFalse(s.hls);
+        for(String codec:new String[]{"MP3","AAC","AAC+"}){
+            RadioCatalog.Station direct=RadioCatalog.parseDirectory(new JSONArray()
+                    .put(station("direct","https://example.invalid/audio",codec,0,1)).toString(),PUBLIC);
+            assertNotNull(direct);assertFalse(direct.hls);
+        }
+        RadioCatalog.Station hls=RadioCatalog.parseDirectory(new JSONArray().put(a.getJSONObject(3)).toString(),PUBLIC);
+        assertEquals("trusted HLS",hls.name);assertTrue(hls.hls);
+        assertNull(RadioCatalog.parseDirectory(new JSONArray().put(a.getJSONObject(1)).put(a.getJSONObject(2)).toString(),PUBLIC));
+        assertNull(RadioCatalog.parseDirectory(new JSONArray().put(station("http","http://example.invalid/audio","MP3",0,1)).toString(),PUBLIC));
+        for(String ip:new String[]{"127.0.0.1","192.168.1.27","10.0.0.1","[::1]"}){
+            assertNull(RadioCatalog.parseDirectory(new JSONArray().put(station("private","https://"+ip+"/audio","AAC",0,1)).toString(),InetAddress::getAllByName));
+        }
+    }
+    @Test public void cdnHostBoundaryAndRedirectHopPolicy()throws Exception{
+        for(String host:new String[]{"StreamCdnR11-abc.msvdn.net","icecdn-x.msvdn.net","n01-eu2.rcs.revma.com",
+                "stream.akamaized.net","relay.unitedradio.it","edge.shoutcast.com","a.xdevel.com","a.fluidstream.eu","ice.rai.it"}){
+            URI u=URI.create("https://"+host+"/live");
+            assertTrue(host,RadioCatalog.trustedHost(u));
+            assertEquals(u,RadioCatalog.checkedPlaybackHop(u.toString(),PUBLIC,true));
+        }
+        for(String host:new String[]{"evilmsvdn.net","msvdn.net.example.invalid","evilrcs.revma.com","evilrai.it"}){
+            URI u=URI.create("https://"+host+"/live");
+            assertFalse(host,RadioCatalog.trustedHost(u));
+            assertThrows(java.io.IOException.class,()->RadioCatalog.checkedPlaybackHop(u.toString(),PUBLIC,true));
+        }
+        assertEquals("example.invalid",RadioCatalog.checkedPlaybackHop("https://example.invalid/live.mp3",PUBLIC,false).getHost());
+        assertThrows(java.io.IOException.class,()->RadioCatalog.checkedPlaybackHop("https://example.invalid/live.M3U8?x=1",PUBLIC,false));
+        assertThrows(IllegalArgumentException.class,()->RadioCatalog.checkedPlaybackHop("https://StreamCdnR11-abc.msvdn.net/live",host->new InetAddress[]{InetAddress.getByAddress(new byte[]{10,0,0,1})},true));
+        assertThrows(IllegalArgumentException.class,()->RadioCatalog.checkedPlaybackHop("http://StreamCdnR11-abc.msvdn.net/live",PUBLIC,true));
     }
 }

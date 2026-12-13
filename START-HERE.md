@@ -1,3 +1,15 @@
+# Friday standalone — 0.6.3-alpha
+
+Candidate versionCode 4, package tom.friday, release/0.6.3, based exactly on 0.6.2 (099e10f0). Owner reports scheduling spikes of 35–97 ms, wake overflow/reset cascades, seven preset CDN redirects blocked, and delayed Cast suspension.
+
+- Wake consume priority -8 (reader unchanged -16); queue 30 blocks / 600 ms capacity (115200 sample bytes in stereo), max wait 400 ms and max PCM age 600 ms. Initial rate validation after 1 s; watchdogs unchanged. Checked in-place reset enabled for Jarvis too; fallback recreation retained if reset fails. Default thresholds Friday .55, Jarvis .72, Nabu .85; explicit overrides unchanged.
+- DC-normalized symmetric Kaiser FIR 181 taps, beta 5.8, cutoff 7500 Hz, delay 90 input samples, 91 multiplications per retained output versus 257. Original filterResponse test unchanged; additional symmetry/convolution regression. CPU improvement and false wake rate need physical measurement.
+- HTTPS radio: provider domain boundary matching for CDN hops; HLS restricted to trusted origins, directory MP3/AAC/AAC+ accepts validated public hosts. HTTPS, no credentials/fragments, port 443, 512 character URL limit, every observed redirect checked, all DNS addresses checked. For untrusted directory origins final response must have a direct audio MIME; playlist detected on a previously untrusted chain is rejected. MediaPlayer cross-domain redirect header unchanged; native DNS/segment fetches cannot be fully constrained by Java preflight, so not an absolute SSRF sandbox. No model URL argument. Existing bounded directory read and timeouts unchanged. User-Agent 0.6.3.
+- Cast pause moved before WebSocket connect, after internal radio suspension. PLAYING/BUFFERING and supports(PAUSE), including unknown zero mask; safe single cast_suspend log (enum, mask, boolean). Finally resume unchanged, explicit pause/stop/play_radio overrides retained.
+- No new dependencies, permissions, C++/NDK changes or raw media/transcript logging. CI and physical retest remain separate.
+
+## Previous checkpoint
+
 # Friday standalone — 0.6.2-alpha
 
 Candidate versionCode 3, package tom.friday, release/0.6.2. Base 0.6.1 (7812e1b) merged fast-forward into main after green CI and owner-reported physical tests: D4, stop_ringing, Cast status/pause/resume/stop and web_search opt-in verified.

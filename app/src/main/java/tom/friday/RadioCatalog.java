@@ -12,7 +12,11 @@ import javax.net.ssl.HttpsURLConnection;
 final class RadioCatalog {
     static final class Station {
         final String name,url,source;
-        Station(String name,String url,String source){this.name=name;this.url=url;this.source=source;}
+        final boolean hls;
+        Station(String name,String url,String source){this(name,url,source,isHls(URI.create(url)));}
+        Station(String name,String url,String source,boolean hls){
+            this.name=name;this.url=url;this.source=source;this.hls=hls;
+        }
     }
     private static final String[][] PRESETS={
         {"Radio 105","https://icy.unitedradio.it/Radio105.mp3","105|cento cinque|centocinque"},
@@ -64,11 +68,36 @@ final class RadioCatalog {
         }
         return u;
     }
-    // Native MediaPlayer owns DNS/redirects and HLS segment fetches. Do not hand it
-    // arbitrary directory origins. Only the exact preset provider hosts are trusted.
-    private static boolean trustedHost(URI u){
-        for(String[] p:PRESETS)if(URI.create(p[1]).getHost().equalsIgnoreCase(u.getHost()))return true;
+    private static final String[] CDN_DOMAINS={"msvdn.net","rcs.revma.com","akamaized.net",
+            "unitedradio.it","shoutcast.com","xdevel.com","fluidstream.eu","rai.it"};
+    static boolean trustedHost(URI u){
+        if(u.getHost()==null)return false;
+        String host=u.getHost().toLowerCase(Locale.ROOT);
+        for(String[] p:PRESETS)if(URI.create(p[1]).getHost().equalsIgnoreCase(host))return true;
+        for(String domain:CDN_DOMAINS)if(host.equals(domain)||host.endsWith("."+domain))return true;
         return false;
+    }
+    private static boolean isHls(URI u){
+        String path=u.getPath();
+        return path!=null&&path.toLowerCase(Locale.ROOT).endsWith(".m3u8");
+    }
+    static URI checkedPlaybackHop(String url,Resolver resolver,boolean trustedRequired)throws Exception{
+        URI u=checked(url,resolver);
+        if((trustedRequired||isHls(u))&&!trustedHost(u))throw new IOException("radio origin");
+        return u;
+    }
+    // A public directory audio URL must not silently become an untrusted playlist.
+    private static boolean directAudioType(String type){
+        if(type==null)return false;
+        String mime=type.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+        return "audio/mpeg".equals(mime)||"audio/mp3".equals(mime)||"audio/aac".equals(mime)
+                ||"audio/aacp".equals(mime)||"audio/aac+".equals(mime)||"audio/x-aac".equals(mime)
+                ||"audio/mp4".equals(mime);
+    }
+    private static boolean playlistType(String type){
+        if(type==null)return false;
+        String mime=type.toLowerCase(Locale.ROOT);
+        return mime.contains("mpegurl")||mime.contains("m3u")||mime.contains("scpls");
     }
     private static boolean directoryHost(URI u){
         return "de1.api.radio-browser.info".equalsIgnoreCase(u.getHost())||
@@ -77,7 +106,7 @@ final class RadioCatalog {
     private static HttpsURLConnection open(URI u)throws IOException{
         HttpsURLConnection c=(HttpsURLConnection)u.toURL().openConnection(Proxy.NO_PROXY);
         c.setInstanceFollowRedirects(false);c.setConnectTimeout(2500);c.setReadTimeout(2500);
-        c.setUseCaches(false);c.setRequestProperty("User-Agent","FridaySmartClock/0.6.2");
+        c.setUseCaches(false);c.setRequestProperty("User-Agent","FridaySmartClock/0.6.3");
         return c;
     }
     private static boolean redirect(int status){return status==301||status==302||status==303||status==307||status==308;}
@@ -107,10 +136,9 @@ final class RadioCatalog {
             if(name.isEmpty()||name.length()>120)continue;
             try{
                 URI u=checked(url,resolver);
-                if(!trustedHost(u))continue;
-                // Only known preset URLs may use HLS; segment redirects are native.
-                if(row.optInt("hls")!=0){
-                    for(String[] p:PRESETS)if(p[1].equals(url)&&url.endsWith(".m3u8")&&hls==null)hls=new Station(name,url,"directory");
+                // HLS is constrained to known provider domains; public direct audio is allowed.
+                if(row.optInt("hls")!=0||isHls(u)){
+                    if(trustedHost(u)&&hls==null)hls=new Station(name,url,"directory",true);
                     continue;
                 }
                 String codec=row.optString("codec").toUpperCase(Locale.ROOT);
@@ -132,17 +160,28 @@ final class RadioCatalog {
         }
         return null;
     }
-    /** Preflight every observed redirect; do not allow arbitrary origins in native playback. */
+    /** Validate all observed hops; native playback itself cannot pin DNS/segment requests. */
     static String playbackUrl(Station station)throws Exception{
         String url=station.url;
+        boolean trustedRequired=station.hls||!"directory".equals(station.source);
+        boolean allTrusted=true;
         for(int i=0;i<4;i++){
-            URI u=checked(url,InetAddress::getAllByName);
-            if(!trustedHost(u))throw new IOException("radio origin");
+            URI u=checkedPlaybackHop(url,InetAddress::getAllByName,trustedRequired);
+            allTrusted&=trustedHost(u);
+            if(isHls(u)){
+                if(!allTrusted)throw new IOException("radio playlist origin");
+                trustedRequired=true;
+            }
             HttpsURLConnection c=open(u);
             try{
                 int code=c.getResponseCode();
                 if(redirect(code)){String next=c.getHeaderField("Location");if(next==null)throw new IOException("redirect");url=u.resolve(next).toString();continue;}
-                if(code>=200&&code<300)return u.toString();
+                if(code>=200&&code<300){
+                    String type=c.getContentType();
+                    if(playlistType(type)&&!allTrusted)throw new IOException("radio playlist origin");
+                    if(!trustedRequired&&!allTrusted&&!directAudioType(type))throw new IOException("radio audio type");
+                    return u.toString();
+                }
                 throw new IOException("radio response");
             }finally{c.disconnect();}
         }

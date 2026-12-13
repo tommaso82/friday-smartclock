@@ -140,6 +140,8 @@ final class GeminiLiveClient implements VoiceSession {
         sessionDeadline=SystemClock.elapsedRealtime()+SESSION_MS;
         try{
             radioVoiceToken=RadioPlayer.INSTANCE.suspendForVoice();
+            if(!RadioPlayer.INSTANCE.active())castAutoPaused=CastMedia.suspendForVoice(context,detail->event("cast_suspend",detail));
+            if(cancelled)throw new IOException("Cancelled");
             if(shared!=null)event("conversation_state","CONNECTING");
             state("Connessione a Gemini Live…");
             URI uri=URI.create("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="+URLEncoder.encode(key,"UTF-8"));
@@ -152,7 +154,6 @@ final class GeminiLiveClient implements VoiceSession {
             while(!socket.next(setupDeadline,true).has("setupComplete")){}
             event("gemini_connected","model="+model+" voice="+voiceName+" web_search="+webSearch);
             socket.checkCapture();
-            if(!RadioPlayer.INSTANCE.active())castAutoPaused=CastMedia.suspendForVoice(context);
             if(manager==null)throw new IOException("Audio focus unavailable");
             focusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
                     .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)

@@ -101,10 +101,17 @@ final class CastMedia {
         }
     }
     private static Status status(NativeBinding b)throws Exception{return new Status(read(b,6),read(b,7));}
-    static boolean suspendForVoice(Context ctx){
+    static boolean suspendForVoice(Context ctx,java.util.function.Consumer<String> log){
         try(NativeBinding b=NativeBinding.cast(ctx)){
             Status s=status(b);
-            return "PLAYING".equals(s.playerState)&&(s.commands&CastParcel.PAUSE)!=0&&b.bool(NativeBinding.CAST,9);
+            boolean ok=false;
+            try{
+                if(("PLAYING".equals(s.playerState)||"BUFFERING".equals(s.playerState))&&s.supports(CastParcel.PAUSE))
+                    ok=b.bool(NativeBinding.CAST,9);
+                return ok;
+            }finally{
+                if(s.active()&&log!=null)log.accept("state="+s.playerState+" cmds="+s.commands+" paused="+ok);
+            }
         }catch(Exception ignored){return false;}
     }
     static void resumeAfterVoice(Context ctx){

@@ -26,8 +26,8 @@ import java.util.function.Consumer;
  * Direct/read/copy buffers are reused; the queue has a fixed capacity.
  */
 final class RealtimeWakeCapture {
-    private static final int QUEUE_BLOCKS=5;
-    private static final long MAX_WAIT_NS=100_000_000L,MAX_PCM_AGE_NS=250_000_000L;
+    private static final int QUEUE_BLOCKS=30;
+    private static final long MAX_WAIT_NS=400_000_000L,MAX_PCM_AGE_NS=600_000_000L;
     private final Context context;
     private final BooleanSupplier stopped;
     private final Runnable ready;
@@ -107,8 +107,8 @@ final class RealtimeWakeCapture {
         else {newEngine();emit("wake_reset method=recreate");}
     }
     boolean listen(String selected) throws Exception {
-        // Jarvis is newly introduced: its resource initializer/reset parity is not yet validated.
-        checkedResetAllowed="friday".equals(selected)||"nabu".equals(selected);
+        // All three models use checked reset, retaining recreation if native reset fails.
+        checkedResetAllowed="friday".equals(selected)||"nabu".equals(selected)||"jarvis".equals(selected);
         try {
             if(!active()||audio.isMicrophoneMute())return false;
             newEngine();
@@ -240,7 +240,7 @@ final class RealtimeWakeCapture {
                 if(windowStart==0){windowStart=end;windowFrames=position;}
                 else{
                     long elapsed=end-windowStart;
-                    if(elapsed>=2_000_000_000L){
+                    if(elapsed>=1_000_000_000L){
                         rateMeasured=(position-windowFrames)*1e9/elapsed;
                         rateValidated=Math.abs(rateMeasured/rate-1)<=.05;validatedGeneration=rateGen;
                         if(rateMeasured>rate*1.5){fail("sample_flood rate="+Math.round(rateMeasured)+" expected="+rate);break;}
@@ -319,6 +319,7 @@ final class RealtimeWakeCapture {
         }catch(InterruptedException ignored){}catch(RuntimeException e){if(active())fail("control_"+e.getClass().getSimpleName());}
     }
     private boolean consume() throws Exception {
+        try{Process.setThreadPriority(-8);}catch(RuntimeException ignored){}
         WakeBlockQueue.Block b=new WakeBlockQueue.Block(blockSamples);
         StereoWakeFir fir=channels==2?new StereoWakeFir(channel):null;
         short[] mono=new short[blockFrames/(channels==2?3:1)],frame=new short[160];
