@@ -119,11 +119,27 @@ public final class TimedBridgeService extends Service {
                 return new Snapshot(TimedProtocol.events(pair[0],true),TimedProtocol.events(pair[1],false));
             }catch(IllegalArgumentException e){throw new IllegalStateException("invalid snapshot",e);}
         }
+        // A non-null result is terminal, including ambiguous/unknown.
+        interface SnapshotCheck { JSONObject check(Snapshot snapshot)throws Exception; }
+        JSONObject verifyReadOnly(boolean ack,SnapshotCheck check)throws Exception{
+            for(int delay:new int[]{0,120,250}){
+                if(delay>0)SystemClock.sleep(delay);
+                JSONObject result=check.check(list());
+                if(result!=null)return result;
+            }
+            return unknown().put("ack",ack);
+        }
+        static int firingCount(Snapshot s){
+            int count=0;
+            for(TimedProtocol.Event e:s.alarms)if(e.state==3)count++;
+            for(TimedProtocol.Event e:s.timers)if(e.state==3)count++;
+            return count;
+        }
         static String ref(TimedProtocol.Event e){return e.ref;}
         static JSONArray json(List<TimedProtocol.Event> events)throws JSONException{
             JSONArray out=new JSONArray();
             for(TimedProtocol.Event e:events){
-                JSONObject item=new JSONObject().put("ref",ref(e)).put("label",e.label).put("state",e.state);
+                JSONObject item=new JSONObject().put("ref",ref(e)).put("label",e.label).put("state",e.state).put("firing",e.state==3);
                 if(e.alarm&&e.schedule!=null){
                     AlarmSchedule a=e.schedule;item.put("hour",a.hour).put("minute",a.minute).put("recurring",a.recurring());
                     if(a.recurring()){JSONArray days=new JSONArray();for(int d:a.days)days.put(d);item.put("days",days);}
@@ -178,8 +194,12 @@ public final class TimedBridgeService extends Service {
                 return unknown();
             }
             if("stop_ringing".equals(op)){
-                long n=id();request(n,TimedProtocol.stop(n));list();
-                return DeviceTools.outcome("verified","Segnale di arresto suoneria confermato; effetto acustico non osservabile dal bridge");
+                int firingBefore=firingCount(before);
+                long n=id();request(n,TimedProtocol.stop(n));
+                int firingAfter=firingCount(list());
+                if(firingBefore>0&&firingAfter>0){SystemClock.sleep(120);firingAfter=firingCount(list());}
+                return DeviceTools.outcome("verified",firingAfter==0?"Segnale di arresto confermato; nessun evento in squillo nello snapshot":"Segnale di arresto confermato; risultano ancora eventi in squillo")
+                        .put("firing_before",firingBefore).put("firing_after",firingAfter);
             }
             if("create_timer".equals(op)){
                 int seconds=DeviceTools.intArg(args,"seconds",1,86400);
@@ -192,14 +212,16 @@ public final class TimedBridgeService extends Service {
                 String timerId="friday-"+UUID.randomUUID().toString();
                 long durationMs=seconds*1000L,deadlineMs=System.currentTimeMillis()+durationMs,n=id();
                 boolean ack=sendClientOp(n,TimedProtocol.createTimer(n,timerId,durationMs,deadlineMs,label));
-                Snapshot after=list();TimedProtocol.Event found=null;
-                for(TimedProtocol.Event e:after.timers){
-                    if(same(before.timers,e)==null&&e.durationMs!=null&&e.durationMs==durationMs&&e.state==1){
-                        if(found!=null)return unknown().put("ack",ack);
-                        found=e;
+                return verifyReadOnly(ack,after->{
+                    TimedProtocol.Event found=null;
+                    for(TimedProtocol.Event e:after.timers){
+                        if(same(before.timers,e)==null&&e.durationMs!=null&&e.durationMs==durationMs&&e.state==1){
+                            if(found!=null)return unknown().put("ack",ack);
+                            found=e;
+                        }
                     }
-                }
-                return found!=null?timerResult(found,ack):unknown().put("ack",ack);
+                    return found!=null?timerResult(found,ack):null;
+                });
             }
             boolean alarm=Arrays.asList("disable_alarm","enable_alarm","delete_alarm","edit_alarm","skip_next_alarm","snooze_alarm").contains(op);
             if(!alarm&&!Arrays.asList("pause_timer","resume_timer","delete_timer","add_time_to_timer","reset_timer").contains(op))return DeviceTools.outcome("rejected","Comando non disponibile");
@@ -228,16 +250,18 @@ public final class TimedBridgeService extends Service {
                 int seconds=DeviceTools.intArg(args,"seconds",1,86400);
                 long deltaMs=seconds*1000L,n=id();
                 boolean ack=sendClientOp(n,TimedProtocol.addTimeToTimer(n,event,seconds));
-                TimedProtocol.Event current=same(list().timers,event);
-                boolean verified=TimedProtocol.timerAddVerified(event,current,deltaMs);
-                return verified?timerResult(current,ack):unknown().put("ack",ack);
+                return verifyReadOnly(ack,after->{
+                    TimedProtocol.Event current=same(after.timers,event);
+                    return TimedProtocol.timerAddVerified(event,current,deltaMs)?timerResult(current,ack):null;
+                });
             }
             if("reset_timer".equals(op)){
                 long n=id();
                 boolean ack=sendClientOp(n,TimedProtocol.resetTimer(n,event));
-                TimedProtocol.Event current=same(list().timers,event);
-                boolean verified=TimedProtocol.timerResetVerified(event,current,System.currentTimeMillis());
-                return verified?timerResult(current,ack):unknown().put("ack",ack);
+                return verifyReadOnly(ack,after->{
+                    TimedProtocol.Event current=same(after.timers,event);
+                    return TimedProtocol.timerResetVerified(event,current,System.currentTimeMillis())?timerResult(current,ack):null;
+                });
             }
             if("edit_alarm".equals(op)){
                 if(event.schedule==null)return DeviceTools.outcome("rejected","Calendario originale non decodificato");

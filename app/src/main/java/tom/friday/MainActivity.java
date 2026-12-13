@@ -15,7 +15,7 @@ public final class MainActivity extends Activity {
     private static final AtomicBoolean hotwordBusy=new AtomicBoolean();
     private EditText key,model;
     private Spinner wake,voice,wakeSource,liveSource,conversationMode;
-    private CheckBox timed, wakeDiagnostics, rapidWake, listenCue, persistentAudio;
+    private CheckBox timed, wakeDiagnostics, rapidWake, listenCue, persistentAudio, webSearch;
     private Spinner fridayCutoff,nabuCutoff,jarvisCutoff,aec,ns,agc,wakeProfile,wakeChannel,cueVolume;
     private TextView status,google;
     private String pending;
@@ -23,7 +23,7 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         ScrollView scroll=new ScrollView(this);
         LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(16,12,16,12);scroll.addView(l);
-        TextView title=new TextView(this);title.setText("Friday · 0.6.0-alpha · Audio persistente");title.setTextSize(24);l.addView(title);
+        TextView title=new TextView(this);title.setText("Friday · 0.6.1-alpha · Audio persistente");title.setTextSize(24);l.addView(title);
         status=new TextView(this);l.addView(status);
         key=new EditText(this);key.setSingleLine();key.setHint("Chiave API Gemini");key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setText(FridayPrefs.key(this));l.addView(key);
         model=new EditText(this);model.setSingleLine();model.setHint("Modello Gemini Live");model.setText(FridayPrefs.model(this));l.addView(model);
@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
         ns=effectPicker(l,"NS wake",FridayPrefs.wakeEffect(this,"ns"));
         agc=effectPicker(l,"AGC wake",FridayPrefs.wakeEffect(this,"agc"));
         TextView effectHelp=new TextView(this);effectHelp.setText("Automatico = nessuna modifica. ON/OFF sperimentale sul recorder wake, condiviso con Gemini in modalità persistente. Ferma prima di cambiare. Soglia bassa può causare false attivazioni.");l.addView(effectHelp);
+        webSearch=new CheckBox(this);webSearch.setText("Ricerca Google Web (meteo, notizie, dati aggiornati)");webSearch.setChecked(FridayPrefs.webSearch(this));l.addView(webSearch);
         timed=new CheckBox(this);timed.setText("Sveglie e timer sperimentali (possibili crash UI Google)");timed.setChecked(FridayPrefs.timed(this));l.addView(timed);
         LinearLayout row=new LinearLayout(this);l.addView(row);
         button(row,"Avvia",v->start("start"));button(row,"Parla ora",v->start("talk"));button(row,"Ferma",v->{stopService(new Intent(this,FridayVoiceService.class));status.setText("Arresto richiesto");});
@@ -139,7 +140,7 @@ public final class MainActivity extends Activity {
         }else saveAndStart(action);
     }
     private void saveAndStart(String action){
-        FridayPrefs.get(this).edit().putString("key",key.getText().toString().trim()).putString("model",model.getText().toString().trim()).putString("wake",WakeOptions.id(wake.getSelectedItemPosition())).putString("voice",GeminiProtocol.VOICES[voice.getSelectedItemPosition()]).putString("conversation_mode",conversationMode.getSelectedItemPosition()==0?"essential":conversationMode.getSelectedItemPosition()==2?"continuous":"natural").putBoolean("timed",timed.isChecked()).putInt("wake_source",AudioSourceOptions.at(wakeSource.getSelectedItemPosition())).putInt("live_source",AudioSourceOptions.at(liveSource.getSelectedItemPosition())).apply();
+        FridayPrefs.get(this).edit().putString("key",key.getText().toString().trim()).putString("model",model.getText().toString().trim()).putString("wake",WakeOptions.id(wake.getSelectedItemPosition())).putString("voice",GeminiProtocol.VOICES[voice.getSelectedItemPosition()]).putString("conversation_mode",conversationMode.getSelectedItemPosition()==0?"essential":conversationMode.getSelectedItemPosition()==2?"continuous":"natural").putBoolean("timed",timed.isChecked()).putBoolean("web_search",webSearch.isChecked()).putInt("wake_source",AudioSourceOptions.at(wakeSource.getSelectedItemPosition())).putInt("live_source",AudioSourceOptions.at(liveSource.getSelectedItemPosition())).apply();
         saveWakeOptions();
         requestMic(action);
     }

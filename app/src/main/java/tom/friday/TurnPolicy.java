@@ -107,12 +107,12 @@ final class TurnPolicy {
             case "pause_timer":case "resume_timer":case "delete_timer":
             case "set_brightness":case "set_auto_brightness":case "skip_next_alarm":
             case "snooze_alarm":case "stop_ringing":case "create_timer":
-            case "add_time_to_timer":case "reset_timer":return true;
+            case "add_time_to_timer":case "reset_timer":case "control_media":return true;
             default:return false;
         }
     }
     static String safeToolName(String name){
-        return isMutatingTool(name)||"get_device_status".equals(name)||"list_events".equals(name)?name:"unknown";
+        return isMutatingTool(name)||"get_device_status".equals(name)||"get_media_status".equals(name)||"list_events".equals(name)?name:"unknown";
     }
 
     /** Socket callback and conversation worker share only this bounded, erasable tail.

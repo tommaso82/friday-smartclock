@@ -36,7 +36,7 @@ final class GeminiLiveClient implements VoiceSession {
     private long sessionDeadline;
     private String phase="connect";
     private final DeviceTools tools;
-    private final boolean timed;
+    private final boolean timed,webSearch;
     // Worker-owned, reset for each turn. No user text or tool arguments in these signals.
     private boolean hadMutatingToolVerified,hadStatusToolVerified,hadListToolVerified,hadToolFailure;
     private void resetTurnTools(){
@@ -45,7 +45,7 @@ final class GeminiLiveClient implements VoiceSession {
     private void recordToolResult(String name,String status){
         if("verified".equals(status)){
             if(TurnPolicy.isMutatingTool(name))hadMutatingToolVerified=true;
-            else if("get_device_status".equals(name))hadStatusToolVerified=true;
+            else if("get_device_status".equals(name)||"get_media_status".equals(name))hadStatusToolVerified=true;
             else if("list_events".equals(name))hadListToolVerified=true;
         }else hadToolFailure=true;
     }
@@ -72,7 +72,7 @@ final class GeminiLiveClient implements VoiceSession {
     GeminiLiveClient(Context context,String key,String model,VoiceSession.Listener listener,boolean timed,
             FrameBus shared,long sharedToken){
         this.context=context.getApplicationContext();this.key=key;this.model=model;this.listener=listener;
-        this.timed=timed;this.tools=new DeviceTools(this.context,timed);this.voiceName=FridayPrefs.voice(this.context);
+        this.timed=timed;this.webSearch=FridayPrefs.webSearch(this.context);this.tools=new DeviceTools(this.context,timed);this.voiceName=FridayPrefs.voice(this.context);
         this.captureSource=FridayPrefs.liveSource(this.context);this.shared=shared;this.sharedToken=sharedToken;
     }
     public void cancel(){cancelled=true;finish=true;}
@@ -130,10 +130,10 @@ final class GeminiLiveClient implements VoiceSession {
             socket.setSocketFactory(SSLSocketFactory.getDefault());
             if(!socket.connectBlocking(shared==null?12:2,TimeUnit.SECONDS))throw new IOException(socket.failure==null?"Connection timeout":socket.failure);
             phase="setup";
-            socket.json(GeminiProtocol.setup(model,timed,voiceName,shared!=null));
+            socket.json(GeminiProtocol.setup(model,timed,voiceName,shared!=null,webSearch));
             long setupDeadline=SystemClock.elapsedRealtime()+15000;
             while(!socket.next(setupDeadline).has("setupComplete")){}
-            event("gemini_connected","model="+model+" voice="+voiceName);
+            event("gemini_connected","model="+model+" voice="+voiceName+" web_search="+webSearch);
             manager.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
             for(int turn=0;turn<20&&!cancelled&&SystemClock.elapsedRealtime()<sessionDeadline;turn++){
                 if(turn>0&&stopFollowUp)break;

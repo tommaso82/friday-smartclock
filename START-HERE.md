@@ -1,3 +1,15 @@
+# Friday standalone — 0.6.1-alpha
+
+Candidate versionCode 2, package tom.friday. Based on standalone 0.6.0 (b34fd8b), whose CI passed. User reports D4 ACK arriving before persisted state and T3 stopping ringing timers/alarms on Lenovo.
+
+- D4 single mutation, up to three read-only D23 snapshots with delays 0/120/250 ms; ambiguous CREATE is terminal unknown. ADD/RESET retain conservative verification, reset recalculates time.
+- T3 stop reports firing_before/after, with one optional reread after 120 ms. State 3 exposed as firing. Verified means correlated stop request, not guaranteed silence if firing_after remains positive.
+- 22 local tools (6 base, 16 timed opt-in). Cast normal permission, on-demand bind, bounded Bundle parser, existing playback only; no launch or persistent callback. Queue next/previous mask 64/128 per latest vendor evidence, also accepts 16/32 per compatibility decision; supported_commands_raw exposed to tool response only. Cast runtime still to test.
+- Google Search tool enabled by default via preference, alongside local declarations; opt out in settings. Grounding metadata discarded before bounded queue. No raw search query or conversation logging. Actual availability depends on Gemini model/account/quota; no automatic reconnect or mutation retry added.
+- No changes to wake/VAD/PCM, conversation thresholds, dependencies or timed process structure. CI and physical tests remain distinct.
+
+## Previous checkpoint
+
 # Friday standalone — 0.6.0-alpha
 
 Migration source: [helios-ai commit 3f808ae](https://github.com/tommaso82/helios-ai/tree/3f808ae8aaefe8b076a257c9584318855d2e7e45), Friday Alpha 0.5.5. New package `tom.friday`, versionCode 1, branch `main`. This is a new application, not an in-place update of `pl.mateusz.helios.ai`.

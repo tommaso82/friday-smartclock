@@ -26,6 +26,10 @@ final class DeviceTools {
                 .put("percent",prop("INTEGER","Percentuale 0-100")),"percent"));
         a.put(function("set_auto_brightness","Attiva o disattiva la luminosità automatica, richiede autorizzazione WRITE_SETTINGS",new JSONObject()
                 .put("enabled",prop("BOOLEAN","Luminosità automatica attiva")),"enabled"));
+        a.put(function("get_media_status","Leggi lo stato della riproduzione o app Cast già attiva",new JSONObject()));
+        a.put(function("control_media","Controlla solo una riproduzione o app Cast già attiva",new JSONObject()
+                .put("action",prop("STRING","Azione media").put("enum",new JSONArray().put("pause").put("resume").put("stop").put("next").put("previous").put("seek")))
+                .put("position_seconds",prop("NUMBER","Posizione finita non negativa, obbligatoria per seek")),"action"));
         if(timed){
             a.put(function("list_events","Leggi sveglie e timer originali. I riferimenti sono opachi",new JSONObject()));
             a.put(function("create_alarm","Crea una sveglia singola futura; data ISO opzionale, altrimenti prossima occorrenza locale",new JSONObject().put("hour",prop("INTEGER","0-23")).put("minute",prop("INTEGER","0-59")).put("date",prop("STRING","YYYY-MM-DD, opzionale")),"hour","minute"));
@@ -36,8 +40,8 @@ final class DeviceTools {
             for(String op:new String[]{"disable_alarm","enable_alarm","delete_alarm"})a.put(function(op,"Agisci sulla singola sveglia indicata esplicitamente dall'utente; cancella solo su richiesta esplicita",new JSONObject().put("ref",prop("STRING","Riferimento esatto da list_events")),"ref"));
             for(String op:new String[]{"pause_timer","resume_timer","delete_timer"})a.put(function(op,"Agisci sul timer esistente indicato dall'utente",new JSONObject().put("ref",prop("STRING","Riferimento esatto da list_events")),"ref"));
             a.put(function("skip_next_alarm","Salta la prossima occorrenza della sveglia ricorrente attiva indicata",new JSONObject().put("ref",prop("STRING","Riferimento esatto da list_events")),"ref"));
-            a.put(function("snooze_alarm","Posticipa la sveglia indicata dall'utente quando suona",new JSONObject().put("ref",prop("STRING","Riferimento esatto da list_events")),"ref"));
-            a.put(function("stop_ringing","Invia il comando di arresto della suoneria in corso solo su richiesta esplicita",new JSONObject()));
+            a.put(function("snooze_alarm","Posticipa la sveglia indicata dall'utente quando suona (stato 3)",new JSONObject().put("ref",prop("STRING","Riferimento esatto da list_events")),"ref"));
+            a.put(function("stop_ringing","Ferma e zittisce immediatamente una sveglia o un timer che sta suonando ora (stato 3), su richiesta esplicita dell'utente (es. ferma, stop, spegni il timer o la sveglia che suona)",new JSONObject()));
             a.put(function("create_timer","Crea un timer nativo singolo; non ripetere se esito incerto",new JSONObject()
                     .put("seconds",prop("INTEGER","Durata in secondi, 1-86400")).put("label",prop("STRING","Etichetta opzionale, massimo 60 caratteri")),"seconds"));
             a.put(function("add_time_to_timer","Aggiungi secondi a un timer in marcia o in pausa; non ripetere se esito incerto",new JSONObject()
@@ -108,6 +112,8 @@ final class DeviceTools {
                         return outcome("verified","Modalità luminosità riletta").put("enabled",enabled);
                     return outcome("unknown","Modalità luminosità non verificata; non ripetere automaticamente");
                 }
+                case "get_media_status":return CastMedia.get(ctx);
+                case "control_media":return CastMedia.control(ctx,a);
                 case "list_events":case "create_alarm":case "create_recurring_alarm":case "edit_alarm":case "enable_alarm":case "disable_alarm":case "delete_alarm":case "pause_timer":case "resume_timer":case "delete_timer":
                 case "skip_next_alarm":case "snooze_alarm":case "stop_ringing":case "create_timer":case "add_time_to_timer":case "reset_timer":
                     if(!timed)return outcome("rejected","Bridge sperimentale disattivato");
