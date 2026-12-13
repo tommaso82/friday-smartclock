@@ -15,7 +15,7 @@ public final class MainActivity extends Activity {
     private static final AtomicBoolean hotwordBusy=new AtomicBoolean();
     private EditText key,model,lanPin;
     private Spinner wake,voice,wakeSource,liveSource,conversationMode,followupReply,followupContinue,followupMax;
-    private CheckBox timed, wakeDiagnostics, rapidWake, listenCue, persistentAudio, webSearch,lanMedia;
+    private CheckBox timed, wakeDiagnostics, rapidWake, listenCue, persistentAudio, webSearch,lanMedia,returnToClock;
     private Spinner fridayCutoff,nabuCutoff,jarvisCutoff,aec,ns,agc,wakeProfile,wakeChannel,cueVolume;
     private TextView status,google;
     private String pending;
@@ -25,7 +25,7 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         ScrollView scroll=new ScrollView(this);
         LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(16,12,16,12);scroll.addView(l);
-        TextView title=new TextView(this);title.setText("Friday · 0.7.1-alpha · Audio persistente");title.setTextSize(24);l.addView(title);
+        TextView title=new TextView(this);title.setText("Friday · 0.7.2-alpha · Audio persistente");title.setTextSize(24);l.addView(title);
         status=new TextView(this);l.addView(status);
         key=new EditText(this);key.setSingleLine();key.setHint("Chiave API Gemini");key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setText(FridayPrefs.key(this));l.addView(key);
         model=new EditText(this);model.setSingleLine();model.setHint("Modello Gemini Live");model.setText(FridayPrefs.model(this));l.addView(model);
@@ -69,6 +69,8 @@ public final class MainActivity extends Activity {
         lanPin.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         lanPin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(12)});
         lanPin.setText(FridayPrefs.lanMediaPin(this));l.addView(lanPin);
+        returnToClock=new CheckBox(this);returnToClock.setText("Torna sempre all'Orologio Google a fine riproduzione");
+        returnToClock.setChecked(FridayPrefs.returnToClockOnIdle(this));l.addView(returnToClock);
         TextView lanHelp=new TextView(this);lanHelp.setText("Solo rete fidata: DLNA non autenticato, pannello HTTP con PIN non cifrato. Cambia il PIN predefinito. Avvia salva le impostazioni.");l.addView(lanHelp);
         LinearLayout row=new LinearLayout(this);l.addView(row);
         button(row,"Avvia",v->start("start"));button(row,"Parla ora",v->start("talk"));button(row,"Ferma",v->{stopService(new Intent(this,FridayVoiceService.class));status.setText("Arresto richiesto");});
@@ -179,7 +181,7 @@ public final class MainActivity extends Activity {
         FridayPrefs.get(this).edit().putString("key",key.getText().toString().trim()).putString("model",model.getText().toString().trim()).putString("wake",WakeOptions.id(wake.getSelectedItemPosition())).putString("voice",GeminiProtocol.VOICES[voice.getSelectedItemPosition()]).putString("conversation_mode",conversationMode.getSelectedItemPosition()==0?"essential":conversationMode.getSelectedItemPosition()==2?"continuous":"natural")
             .putInt("followup_reply_sec",followupValue(followupReply,TurnPolicy.REPLY_CHOICES))
             .putInt("followup_continue_sec",followupValue(followupContinue,TurnPolicy.CONTINUE_CHOICES))
-            .putInt("followup_max",followupValue(followupMax,TurnPolicy.MAX_CHOICES)).putBoolean("timed",timed.isChecked()).putBoolean("web_search",webSearch.isChecked()).putBoolean("lan_media_enabled",lanMedia.isChecked())
+            .putInt("followup_max",followupValue(followupMax,TurnPolicy.MAX_CHOICES)).putBoolean("timed",timed.isChecked()).putBoolean("web_search",webSearch.isChecked()).putBoolean("lan_media_enabled",lanMedia.isChecked()).putBoolean("return_to_clock_on_idle",returnToClock.isChecked())
             .putString("lan_media_pin",LanMediaServer.sanitizePin(lanPin.getText().toString())).putInt("wake_source",AudioSourceOptions.at(wakeSource.getSelectedItemPosition())).putInt("live_source",AudioSourceOptions.at(liveSource.getSelectedItemPosition())).apply();
         saveWakeOptions();
         requestMic(action);

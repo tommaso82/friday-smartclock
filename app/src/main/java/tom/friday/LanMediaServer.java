@@ -175,54 +175,79 @@ final class LanMediaServer {
     }
 
     static final class HttpError extends IOException{
-        final int code;HttpError(int code){super("HTTP request rejected");this.code=code;}
+        final int code;final String reason;
+        String method="OTHER",path="other";
+        HttpError(int code){this(code,code==404?"not_found":code==412?"precondition":"invalid");}
+        HttpError(int code,String reason){super("HTTP request rejected");this.code=code;this.reason=reason;}
+        HttpError at(String method,String path){this.method=method;this.path=path;return this;}
     }
+    private static final Set<String> SINGLE_HEADERS=Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "host","content-length","transfer-encoding","origin","x-friday-pin","soapaction",
+            "callback","sid","nt","timeout","content-type","expect")));
     static final class Request{
         final String method,path;final Map<String,String> headers;final String body;
         Request(String m,String p,Map<String,String> h,String b){method=m;path=p;headers=h;body=b;}
         String header(String name){return headers.get(name);}
     }
     /** Bounded raw HTTP/1.x parser, deliberately no chunked or persistent requests. */
-    static Request readRequest(InputStream in)throws IOException{
-        long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(READ_TIMEOUT);
-        ByteArrayOutputStream header=new ByteArrayOutputStream(512);int tail=0;
-        while(true){
-            if(System.nanoTime()>deadline)throw new HttpError(408);
-            int b=in.read();if(b<0)throw new HttpError(400);
-            if(header.size()>=MAX_HEADER)throw new HttpError(431);
-            if(b!=13&&b!=10&&b!=9&&(b<32||b>126))throw new HttpError(400);
-            header.write(b);tail=(tail<<8)|b;
-            if(tail==0x0d0a0d0a)break;
-        }
-        String[] lines=new String(header.toByteArray(),StandardCharsets.US_ASCII).split("\\r\\n");
-        if(lines.length==0)throw new HttpError(400);
-        String[] first=lines[0].split(" ");
-        if(first.length!=3||(!"HTTP/1.1".equals(first[2])&&!"HTTP/1.0".equals(first[2]))
-                ||(!"GET".equals(first[0])&&!"POST".equals(first[0])&&!"HEAD".equals(first[0])&&!"SUBSCRIBE".equals(first[0])&&!"UNSUBSCRIBE".equals(first[0])))throw new HttpError(400);
-        String path=first[1];
-        if(!path.startsWith("/")||path.startsWith("//")||path.length()>128||path.indexOf('?')>=0||path.indexOf('#')>=0)
-            throw new HttpError(400);
-        Map<String,String> headers=new HashMap<>();
-        for(int i=1;i<lines.length;i++){
-            int p=lines[i].indexOf(':');
-            if(p<=0)throw new HttpError(400);
-            String key=lines[i].substring(0,p).toLowerCase(Locale.ROOT);
-            if(!key.matches("[a-z0-9-]+")||headers.put(key,lines[i].substring(p+1).trim())!=null)throw new HttpError(400);
-        }
-        if(headers.containsKey("transfer-encoding"))throw new HttpError(400);
-        String length=headers.get("content-length");int count=0;
-        if(length!=null){
-            if(!length.matches("[0-9]{1,10}"))throw new HttpError(400);
-            long n=Long.parseLong(length);if(n>MAX_BODY)throw new HttpError(413);count=(int)n;
-        }
-        if("POST".equals(first[0])&&length==null)throw new HttpError(411);
-        if(!"POST".equals(first[0])&&count!=0)throw new HttpError(400);
-        byte[] body=new byte[count];int pos=0;
-        while(pos<count){
-            if(System.nanoTime()>deadline)throw new HttpError(408);
-            int n=in.read(body,pos,count-pos);if(n<=0)throw new HttpError(400);pos+=n;
-        }
-        return new Request(first[0],path,headers,new String(body,StandardCharsets.UTF_8));
+    static Request readRequest(InputStream in)throws IOException{return readRequest(in,null);}
+    static Request readRequest(InputStream in,OutputStream out)throws IOException{
+        String method="OTHER",path="other";
+        try{
+            long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(READ_TIMEOUT);
+            ByteArrayOutputStream header=new ByteArrayOutputStream(512);int tail=0;
+            while(true){
+                if(System.nanoTime()>deadline)throw new HttpError(408,"timeout");
+                int b=in.read();if(b<0)throw new HttpError(400,"bad_line");
+                if(header.size()>=MAX_HEADER)throw new HttpError(431,"too_large");
+                if(b!=13&&b!=10&&b!=9&&(b<32||b>126))throw new HttpError(400,"bad_line");
+                header.write(b);tail=(tail<<8)|b;
+                if(tail==0x0d0a0d0a)break;
+            }
+            String[] lines=new String(header.toByteArray(),StandardCharsets.US_ASCII).split("\\r\\n");
+            if(lines.length==0)throw new HttpError(400,"bad_line");
+            String[] first=lines[0].split(" ");
+            if(first.length>=2){method=first[0];path=first[1];}
+            if(first.length!=3||(!"HTTP/1.1".equals(first[2])&&!"HTTP/1.0".equals(first[2]))
+                    ||(!"GET".equals(method)&&!"POST".equals(method)&&!"HEAD".equals(method)&&!"SUBSCRIBE".equals(method)&&!"UNSUBSCRIBE".equals(method)))
+                throw new HttpError(400,"bad_line");
+            if(!path.startsWith("/")||path.startsWith("//")||path.length()>128||path.indexOf('?')>=0||path.indexOf('#')>=0)
+                throw new HttpError(400,"bad_line");
+            for(int i=0;i<path.length();i++)if(path.charAt(i)<33||path.charAt(i)>126)throw new HttpError(400,"bad_line");
+            Map<String,String> headers=new HashMap<>();
+            for(int i=1;i<lines.length;i++){
+                int p=lines[i].indexOf(':');
+                if(p<=0)throw new HttpError(400,"bad_line");
+                String key=lines[i].substring(0,p).toLowerCase(Locale.ROOT),value=lines[i].substring(p+1);
+                if(!key.matches("[a-z0-9-]+")||value.indexOf('\r')>=0||value.indexOf('\n')>=0)
+                    throw new HttpError(400,"bad_line");
+                if(headers.containsKey(key)){
+                    if(SINGLE_HEADERS.contains(key))throw new HttpError(400,"dup_header");
+                }else headers.put(key,value.trim());
+            }
+            if(headers.containsKey("transfer-encoding"))throw new HttpError(400,"chunked");
+            String length=headers.get("content-length");int count=0;
+            if(length!=null){
+                if(!length.matches("[0-9]{1,10}"))throw new HttpError(400,"bad_line");
+                long n=Long.parseLong(length);if(n>MAX_BODY)throw new HttpError(413,"too_large");count=(int)n;
+            }
+            if("POST".equals(method)&&length==null)throw new HttpError(411,"no_length");
+            if(!"POST".equals(method)&&count!=0)throw new HttpError(400,"bad_line");
+            String expect=headers.get("expect");
+            if(expect!=null){
+                if(!"POST".equals(method)||!"100-continue".equalsIgnoreCase(expect))
+                    throw new HttpError(417,"expect");
+                if(out!=null){out.write("HTTP/1.1 100 Continue\r\n\r\n".getBytes(StandardCharsets.US_ASCII));out.flush();}
+                deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(READ_TIMEOUT);
+            }
+            byte[] body=new byte[count];int pos=0;
+            while(pos<count){
+                if(System.nanoTime()>deadline)throw new HttpError(408,"timeout");
+                int n=in.read(body,pos,count-pos);if(n<=0)throw new HttpError(400,"bad_line");pos+=n;
+            }
+            return new Request(method,path,headers,new String(body,StandardCharsets.UTF_8));
+        }catch(HttpError e){throw e.at(method,path);}
+        catch(SocketTimeoutException e){throw new HttpError(408,"timeout").at(method,path);}
     }
     static boolean originAllowed(String origin,String host){
         if(origin==null)return true;
@@ -241,11 +266,17 @@ final class LanMediaServer {
     }
     private static void reply(OutputStream out,int code,String type,String body)throws IOException{reply(out,code,type,body,false);}
     private static void reply(OutputStream out,int code,String type,String body,boolean head)throws IOException{
+        reply(out,code,type,body,head,false);
+    }
+    static void reply(OutputStream out,int code,String type,String body,boolean head,boolean soap)throws IOException{
         byte[] bytes=body.getBytes(StandardCharsets.UTF_8);
         String reason=code==200?"OK":code==400?"Bad Request":code==401?"Unauthorized":code==403?"Forbidden":
                 code==404?"Not Found":code==408?"Request Timeout":code==409?"Conflict":code==411?"Length Required":
-                code==412?"Precondition Failed":code==413?"Payload Too Large":code==431?"Request Header Fields Too Large":"Internal Server Error";
-        String h="HTTP/1.1 "+code+" "+reason+"\r\nContent-Type: "+type+"; charset=utf-8\r\nContent-Length: "+bytes.length
+                code==412?"Precondition Failed":code==413?"Payload Too Large":code==417?"Expectation Failed":code==431?"Request Header Fields Too Large":"Internal Server Error";
+        boolean xml="text/xml".equals(type);
+        String h="HTTP/1.1 "+code+" "+reason+"\r\nContent-Type: "+type+(xml?"; charset=\"utf-8\"":"; charset=utf-8")
+                +(xml?"\r\nDATE: "+DlnaProtocol.httpDate()+"\r\nSERVER: "+DlnaProtocol.SERVER+(soap&&code==200?"\r\nEXT:":""):"")
+                +"\r\nContent-Length: "+bytes.length
                 +"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
                 +"Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\n\r\n";
         out.write(h.getBytes(StandardCharsets.US_ASCII));if(!head)out.write(bytes);out.flush();
@@ -253,13 +284,24 @@ final class LanMediaServer {
     private void serve(Socket socket){
         try(Socket c=socket){
             OutputStream out=c.getOutputStream();
+            Request r=null;
             try{
-                Request r=readRequest(new BufferedInputStream(c.getInputStream(),2048));
-                if(!running||!hostAllowed(r.header("host"),c)||!originAllowed(r.header("origin"),r.header("host")))throw new HttpError(403);
-                dispatch(r,out,c.getInetAddress());
-            }catch(HttpError e){reply(out,e.code,"text/plain","Richiesta rifiutata");}
-            catch(SocketTimeoutException e){reply(out,408,"text/plain","Timeout");}
-            catch(Exception e){reply(out,400,"text/plain","Richiesta non valida");}
+                r=readRequest(new BufferedInputStream(c.getInputStream(),2048),out);
+                if(!running)throw new HttpError(403,"stopped");
+                if(!hostAllowed(r.header("host"),c))throw new HttpError(403,"host");
+                if(!originAllowed(r.header("origin"),r.header("host")))throw new HttpError(403,"origin");
+                dispatch(r,out,c.getInetAddress(),"http://"+c.getLocalAddress().getHostAddress()+":"+PORT);
+            }catch(HttpError e){
+                String method=r==null?e.method:r.method,path=r==null?e.path:r.path;
+                FridayLog.httpRejected(method,path,e.code,e.reason);
+                reply(out,e.code,"text/plain","Richiesta rifiutata","HEAD".equals(method));
+            }catch(SocketTimeoutException e){
+                FridayLog.httpRejected(r==null?"OTHER":r.method,r==null?"other":r.path,408,"timeout");
+                reply(out,408,"text/plain","Timeout",r!=null&&"HEAD".equals(r.method));
+            }catch(Exception e){
+                FridayLog.httpRejected(r==null?"OTHER":r.method,r==null?"other":r.path,400,"invalid");
+                reply(out,400,"text/plain","Richiesta non valida",r!=null&&"HEAD".equals(r.method));
+            }
         }catch(IOException|RuntimeException ignored){}
         finally{clients.remove(socket);}
     }
@@ -280,22 +322,22 @@ final class LanMediaServer {
         }
         if(depth!=0||quoted)throw new HttpError(400);
     }
-    private void dispatch(Request r,OutputStream out,InetAddress peer)throws Exception{
+    private void dispatch(Request r,OutputStream out,InetAddress peer,String baseUrl)throws Exception{
         if("SUBSCRIBE".equals(r.method)||"UNSUBSCRIBE".equals(r.method)){subscription(r,out,peer);return;}
         if("HEAD".equals(r.method)){
             switch(r.path){
                 case "/":reply(out,200,"text/html",PAGE,true);return;
-                case "/description.xml":reply(out,200,"text/xml",DlnaProtocol.description(udn),true);return;
+                case "/description.xml":reply(out,200,"text/xml",DlnaProtocol.description(udn,baseUrl),true);return;
                 case "/avtransport.xml":reply(out,200,"text/xml",DlnaProtocol.scpd(DlnaProtocol.AV),true);return;
                 case "/rendering.xml":reply(out,200,"text/xml",DlnaProtocol.scpd(DlnaProtocol.RC),true);return;
                 case "/connection.xml":reply(out,200,"text/xml",DlnaProtocol.scpd(DlnaProtocol.CM),true);return;
-                default:reply(out,404,"text/plain","",true);return;
+                default:throw new HttpError(404,"not_found");
             }
         }
         if(r.path.startsWith("/api/")){
-            if(!pinMatches(r.header("x-friday-pin"),FridayPrefs.lanMediaPin(context)))throw new HttpError(401);
+            if(!pinMatches(r.header("x-friday-pin"),FridayPrefs.lanMediaPin(context)))throw new HttpError(401,"pin");
             if("GET".equals(r.method)&&"/api/status".equals(r.path)){reply(out,200,"application/json",webStatus().toString());return;}
-            if(!"POST".equals(r.method)||!contentType(r.header("content-type"),"application/json"))throw new HttpError(400);
+            if(!"POST".equals(r.method)||!contentType(r.header("content-type"),"application/json"))throw new HttpError(400,"content_type");
             checkJsonDepth(r.body);
             JSONObject args=new JSONObject(r.body);boolean ok;
             synchronized(mediaLock){
@@ -307,12 +349,13 @@ final class LanMediaServer {
                 }else if("/api/control".equals(r.path))ok=webControl(args);
                 else throw new HttpError(404);
             }
+            if(!ok)FridayLog.httpRejected(r.method,r.path,409,"conflict");
             reply(out,ok?200:409,"application/json",webStatus().put("ok",ok).toString());gena.request();return;
         }
         if("GET".equals(r.method)){
             switch(r.path){
                 case "/":reply(out,200,"text/html",PAGE);return;
-                case "/description.xml":reply(out,200,"text/xml",DlnaProtocol.description(udn));return;
+                case "/description.xml":reply(out,200,"text/xml",DlnaProtocol.description(udn,baseUrl));return;
                 case "/avtransport.xml":reply(out,200,"text/xml",DlnaProtocol.scpd(DlnaProtocol.AV));return;
                 case "/rendering.xml":reply(out,200,"text/xml",DlnaProtocol.scpd(DlnaProtocol.RC));return;
                 case "/connection.xml":reply(out,200,"text/xml",DlnaProtocol.scpd(DlnaProtocol.CM));return;
@@ -323,17 +366,17 @@ final class LanMediaServer {
                 "/connection/control".equals(r.path)?DlnaProtocol.CM:null;
         if(service==null)throw new HttpError(404);
         String type=r.header("content-type");
-        if(!contentType(type,"text/xml")&&!contentType(type,"application/xml"))throw new HttpError(400);
+        if(!contentType(type,"text/xml")&&!contentType(type,"application/xml"))throw new HttpError(400,"content_type");
         try{
             DlnaProtocol.Action a=DlnaProtocol.parseSoap(r.body);
             String action=r.header("soapaction"),expected=a.service+"#"+a.name;
             if(!service.equals(a.service)||(!expected.equals(action)&&!("\""+expected+"\"").equals(action)))throw new SoapError(401,"Invalid Action");
             String body;
             synchronized(mediaLock){if(!running)throw new SoapError(701,"Transition not available");body=soap(a);}
-            reply(out,200,"text/xml",body);
+            reply(out,200,"text/xml",body,false,true);
             gena.request();
-        }catch(SoapError e){FridayLog.soapFailure(r.path,e,e.code);reply(out,500,"text/xml",DlnaProtocol.fault(e.code,e.getMessage()));}
-        catch(Exception e){FridayLog.soapFailure(r.path,e,402);reply(out,500,"text/xml",DlnaProtocol.fault(402,"Invalid Args"));}
+        }catch(SoapError e){FridayLog.httpRejected(r.method,r.path,500,"soap");FridayLog.soapFailure(r.path,e,e.code);reply(out,500,"text/xml",DlnaProtocol.fault(e.code,e.getMessage()));}
+        catch(Exception e){FridayLog.httpRejected(r.method,r.path,500,"soap");FridayLog.soapFailure(r.path,e,402);reply(out,500,"text/xml",DlnaProtocol.fault(402,"Invalid Args"));}
     }
     private static String eventService(String path){
         switch(path){
@@ -432,6 +475,11 @@ final class LanMediaServer {
         }
         require("0".equals(a.get("InstanceID")),718,"Invalid InstanceID");
         if(DlnaProtocol.RC.equals(a.service)){
+            if("ListPresets".equals(a.name))return DlnaProtocol.response(a,"CurrentPresetNameList","FactoryDefaults");
+            if("SelectPreset".equals(a.name)){
+                require(DlnaProtocol.factoryPreset(a.get("PresetName")),701,"Invalid Name");
+                return DlnaProtocol.response(a);
+            }
             require("Master".equals(a.get("Channel")),402,"Invalid Args");
             AudioManager audio=audio();
             require(audio!=null,501,"Action Failed");
@@ -480,6 +528,9 @@ final class LanMediaServer {
                 return DlnaProtocol.response(a,"CurrentTransportState",transportState(s,own),"CurrentTransportStatus","OK","CurrentSpeed","1");
             case "GetCurrentTransportActions":
                 return DlnaProtocol.response(a,"Actions",DlnaProtocol.actions(!pendingUri.isEmpty()));
+            case "Next":case "Previous":return DlnaProtocol.response(a);
+            case "SetPlayMode":
+                require(DlnaProtocol.normalPlayMode(a.get("NewPlayMode")),712,"Play mode not supported");return DlnaProtocol.response(a);
             case "GetTransportSettings":
                 return DlnaProtocol.response(a,"PlayMode","NORMAL","RecQualityMode","NOT_IMPLEMENTED");
             case "GetPositionInfo":

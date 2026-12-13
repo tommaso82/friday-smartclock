@@ -30,6 +30,9 @@ final class FridayPrefs {
     static int followupMax(Context c){return followupOverride(c,"followup_max",TurnPolicy.MAX_CHOICES);}
     static boolean listenCue(Context c){return get(c).getBoolean("listen_cue",true);}
     static int listenCueVolume(Context c){return WakeOptions.cueVolume(get(c).getInt("listen_cue_volume",WakeOptions.DEFAULT_CUE_VOLUME));}
+    static boolean returnToClockOnIdle(Context c){
+        try{return get(c).getBoolean("return_to_clock_on_idle",false);}catch(ClassCastException e){return false;}
+    }
     static boolean lanMediaEnabled(Context c){
         try{return get(c).getBoolean("lan_media_enabled",false);}catch(ClassCastException e){return false;}
     }

@@ -24,7 +24,7 @@ public final class PlayerActivity extends Activity implements SurfaceHolder.Call
     private TextView clock,date,source,title,subtitle,audioTime,videoTitle,videoTime;
     private SeekBar audioSeek,videoSeek;
     private Button audioPlay,videoPlay;
-    private boolean started,video,dragAudio,dragVideo;
+    private boolean started,resumed,video,dragAudio,dragVideo;
     private int fittedWidth=-1,fittedHeight=-1;
     private final SimpleDateFormat clockFormat=new SimpleDateFormat("HH:mm",Locale.getDefault());
     private final SimpleDateFormat dateFormat=new SimpleDateFormat("EEE d MMM",Locale.getDefault());
@@ -105,6 +105,8 @@ public final class PlayerActivity extends Activity implements SurfaceHolder.Call
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
     @Override protected void onStart(){super.onStart();started=true;player.playerVisible(true);player.setListener(changed);
         if(surface.getHolder().getSurface()!=null&&surface.getHolder().getSurface().isValid())player.attachSurface(surface.getHolder());tick.run();}
+    @Override protected void onResume(){super.onResume();resumed=true;render();}
+    @Override protected void onPause(){resumed=false;super.onPause();}
     @Override protected void onStop(){started=false;ui.removeCallbacks(tick);ui.removeCallbacks(hide);
         player.removeListener(changed);player.detachSurface(surface.getHolder());player.playerVisible(false);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);super.onStop();}
@@ -123,12 +125,11 @@ public final class PlayerActivity extends Activity implements SurfaceHolder.Call
         AudioManager a=getSystemService(AudioManager.class);
         if(a!=null)a.adjustStreamVolume(AudioManager.STREAM_MUSIC,direction>0?AudioManager.ADJUST_RAISE:AudioManager.ADJUST_LOWER,0);
     }
-    private void clockHome(){
-        player.dismissUi();
+    private void clockHome(){player.dismissUi();launchClock();finish();}
+    private void launchClock(){
         try{startActivity(new Intent("launch_quartz_action").setClassName("com.google.assistant.launcher",
                 "com.google.assistant.surfaces.clock.launcher.AssistantLauncherActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
         catch(RuntimeException ignored){}
-        finish();
     }
     @Override public void onBackPressed(){player.dismissUi();finish();}
     private void showOverlay(){if(!video)return;overlay.setVisibility(View.VISIBLE);ui.removeCallbacks(hide);ui.postDelayed(hide,4000);}
@@ -147,7 +148,10 @@ public final class PlayerActivity extends Activity implements SurfaceHolder.Call
     private void render(){
         if(!started||isFinishing())return;
         RadioPlayer.Snapshot s=player.snapshot();
-        if(s.state==RadioPlayer.State.IDLE){finish();return;}
+        if(s.state==RadioPlayer.State.IDLE){
+            if(resumed&&FridayPrefs.returnToClockOnIdle(this))launchClock();
+            finish();return;
+        }
         if(video!=s.hasVideo){
             video=s.hasVideo;audio.setVisibility(video?View.GONE:View.VISIBLE);
             videoFrame.setVisibility(video?View.VISIBLE:View.GONE);

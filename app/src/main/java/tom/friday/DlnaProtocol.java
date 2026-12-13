@@ -12,8 +12,12 @@ final class DlnaProtocol {
     static final String RC="urn:schemas-upnp-org:service:RenderingControl:1";
     static final String CM="urn:schemas-upnp-org:service:ConnectionManager:1";
     static final String SOAP="http://schemas.xmlsoap.org/soap/envelope/";
-    static final String SERVER="Android/10 UPnP/1.0 Friday/0.7.1";
-    static final String SINK="http-get:*:video/mp4:*,http-get:*:video/x-matroska:*,http-get:*:video/webm:*,http-get:*:video/mpeg:*,http-get:*:video/3gpp:*,http-get:*:application/vnd.apple.mpegurl:*,http-get:*:audio/mpeg:*,http-get:*:audio/mp4:*,http-get:*:audio/aac:*,http-get:*:audio/x-m4a:*,http-get:*:audio/flac:*,http-get:*:audio/ogg:*,http-get:*:audio/wav:*,http-get:*:audio/L16:*";
+    static final String SERVER="Android/10 UPnP/1.0 Friday/0.7.2";
+    static final String SINK="http-get:*:video/mp4:*,http-get:*:video/x-matroska:*,http-get:*:video/webm:*,http-get:*:video/mpeg:*,http-get:*:video/3gpp:*,http-get:*:application/vnd.apple.mpegurl:*,http-get:*:audio/mpeg:*,http-get:*:audio/mp4:*,http-get:*:audio/aac:*,http-get:*:audio/x-m4a:*,http-get:*:audio/flac:*,http-get:*:audio/ogg:*,http-get:*:audio/wav:*,http-get:*:audio/L16:*,http-get:*:video/x-ms-wmv:*,http-get:*:video/x-ms-asf:*,http-get:*:video/mp2ts:*,http-get:*:audio/x-ms-wma:*,http-get:*:audio/x-wav:*"
+            +",http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_MP_SD_AAC_MULT5;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+            +",http-get:*:video/mpeg:DLNA.ORG_PN=MPEG_PS_PAL;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+            +",http-get:*:audio/mpeg:DLNA.ORG_PN=MP3;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+            +",http-get:*:audio/L16:DLNA.ORG_PN=LPCM;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000";
     private static final String XML="<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
     static String escape(String s){
         if(s==null)return "";
@@ -29,11 +33,13 @@ final class DlnaProtocol {
         }
         return out.toString();
     }
-    static String description(String udn){
+    static String description(String udn){return description(udn,"");}
+    static String description(String udn,String baseUrl){
         return XML+"<root xmlns=\"urn:schemas-upnp-org:device-1-0\" xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\" xmlns:pnpx=\"http://schemas.microsoft.com/windows/pnpx/2005/11\" xmlns:df=\"http://schemas.microsoft.com/windows/2008/09/devicefoundation\"><specVersion><major>1</major><minor>0</minor></specVersion>"
+                +(baseUrl==null||baseUrl.isEmpty()?"":"<URLBase>"+escape(baseUrl)+"</URLBase>")
                 +"<device><deviceType>"+DEVICE+"</deviceType><friendlyName>Friday Smart Clock</friendlyName>"
-                +"<dlna:X_DLNADOC>DMR-1.50</dlna:X_DLNADOC><pnpx:X_compatibleId>MS_DigitalMediaDeviceClass_DMR_V001</pnpx:X_compatibleId><df:X_deviceCategory>Multimedia.DMR</df:X_deviceCategory>"
-                +"<manufacturer>Friday</manufacturer><modelDescription>Friday Smart Clock Media Renderer</modelDescription><modelName>Friday Smart Clock</modelName><modelNumber>0.7.1</modelNumber><serialNumber>"+serial(udn)+"</serialNumber><UDN>"+escape(udn)+"</UDN>"
+                +"<dlna:X_DLNADOC xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\">DMR-1.50</dlna:X_DLNADOC><dlna:X_DLNACAP xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\"/><pnpx:X_compatibleId>MS_DigitalMediaDeviceClass_DMR_V001</pnpx:X_compatibleId><df:X_deviceCategory>Multimedia.DMR</df:X_deviceCategory>"
+                +"<manufacturer>Friday</manufacturer><modelDescription>Friday Smart Clock Media Renderer</modelDescription><modelName>Friday Smart Clock</modelName><modelNumber>0.7.2</modelNumber><serialNumber>"+serial(udn)+"</serialNumber><UDN>"+escape(udn)+"</UDN>"
                 +"<serviceList>"+service(AV,"AVTransport","avtransport")+service(RC,"RenderingControl","rendering")
                 +service(CM,"ConnectionManager","connection")+"</serviceList><presentationURL>/</presentationURL></device></root>";
     }
@@ -309,7 +315,7 @@ final class DlnaProtocol {
     private static final String[][] AV_ACTIONS={
         {"SetAVTransportURI","InstanceID,CurrentURI,CurrentURIMetaData",""},
         {"Play","InstanceID,Speed",""},{"Pause","InstanceID",""},{"Stop","InstanceID",""},
-        {"Seek","InstanceID,Unit,Target",""},
+        {"Seek","InstanceID,Unit,Target",""},{"Next","InstanceID",""},{"Previous","InstanceID",""},{"SetPlayMode","InstanceID,NewPlayMode",""},
         {"GetTransportInfo","InstanceID","CurrentTransportState,CurrentTransportStatus,CurrentSpeed"},
         {"GetPositionInfo","InstanceID","Track,TrackDuration,TrackMetaData,TrackURI,RelTime,AbsTime,RelCount,AbsCount"},
         {"GetMediaInfo","InstanceID","NrTracks,MediaDuration,CurrentURI,CurrentURIMetaData,NextURI,NextURIMetaData,PlayMedium,RecordMedium,WriteStatus"},
@@ -317,7 +323,8 @@ final class DlnaProtocol {
         {"GetCurrentTransportActions","InstanceID","Actions"},{"GetTransportSettings","InstanceID","PlayMode,RecQualityMode"}
     };
     private static final String[][] RC_ACTIONS={{"GetVolume","InstanceID,Channel","CurrentVolume"},{"SetVolume","InstanceID,Channel,DesiredVolume",""},
-        {"GetMute","InstanceID,Channel","CurrentMute"},{"SetMute","InstanceID,Channel,DesiredMute",""}};
+        {"GetMute","InstanceID,Channel","CurrentMute"},{"SetMute","InstanceID,Channel,DesiredMute",""},
+        {"ListPresets","InstanceID","CurrentPresetNameList"},{"SelectPreset","InstanceID,PresetName",""}};
     private static final String[][] CM_ACTIONS={{"GetProtocolInfo","","Source,Sink"},{"GetCurrentConnectionIDs","","ConnectionIDs"},
         {"GetCurrentConnectionInfo","ConnectionID","RcsID,AVTransportID,ProtocolInfo,PeerConnectionManager,PeerConnectionID,Direction,Status"}};
     private static String variable(String arg){
@@ -354,7 +361,9 @@ final class DlnaProtocol {
             case "Source":return "SourceProtocolInfo";
             case "Sink":return "SinkProtocolInfo";
             case "Actions":return "CurrentTransportActions";
-            case "PlayMode":return "CurrentPlayMode";
+            case "PlayMode":case "NewPlayMode":return "CurrentPlayMode";
+            case "PresetName":return "A_ARG_TYPE_PresetName";
+            case "CurrentPresetNameList":return "PresetNameList";
             case "RecQualityMode":return "CurrentRecordQualityMode";
             case "ConnectionIDs":return "CurrentConnectionIDs";
             case "ConnectionID":case "PeerConnectionID":return "A_ARG_TYPE_ConnectionID";
@@ -391,6 +400,10 @@ final class DlnaProtocol {
             if(v.equals("Volume"))b.append("<allowedValueRange><minimum>0</minimum><maximum>100</maximum><step>1</step></allowedValueRange>");
             if(v.equals("A_ARG_TYPE_Channel"))b.append("<allowedValueList><allowedValue>Master</allowedValue></allowedValueList>");
             if(v.equals("A_ARG_TYPE_SeekMode"))b.append("<allowedValueList><allowedValue>REL_TIME</allowedValue></allowedValueList>");
+            if(v.equals("A_ARG_TYPE_Direction"))b.append("<allowedValueList><allowedValue>Input</allowedValue><allowedValue>Output</allowedValue></allowedValueList>");
+            if(v.equals("A_ARG_TYPE_ConnectionStatus"))b.append("<allowedValueList><allowedValue>OK</allowedValue><allowedValue>ContentFormatMismatch</allowedValue><allowedValue>InsufficientBandwidth</allowedValue><allowedValue>UnreliableChannel</allowedValue><allowedValue>Unknown</allowedValue></allowedValueList>");
+            if(v.equals("CurrentPlayMode"))b.append("<allowedValueList><allowedValue>NORMAL</allowedValue></allowedValueList>");
+            if(v.equals("A_ARG_TYPE_PresetName"))b.append("<allowedValueList><allowedValue>FactoryDefaults</allowedValue></allowedValueList>");
             b.append("</stateVariable>");
         }
         if(AV.equals(service)||RC.equals(service))b.append("<stateVariable sendEvents=\"yes\"><name>LastChange</name><dataType>string</dataType></stateVariable>");
@@ -425,6 +438,8 @@ final class DlnaProtocol {
         if(!value.matches("(?i)Second-[0-9]{1,10}"))throw new IllegalArgumentException("timeout");
         return (int)Math.max(300,Math.min(1800,Long.parseLong(value.substring(7))));
     }
+    static boolean normalPlayMode(String mode){return "NORMAL".equals(mode);}
+    static boolean factoryPreset(String preset){return "FactoryDefaults".equals(preset);}
     static String actions(boolean loaded){return loaded?"Play,Stop,Pause,Seek":"Play,Stop";}
     static String transportEvent(String state,String uri,String metadata,boolean loaded){
         return "<Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"><InstanceID val=\"0\">"

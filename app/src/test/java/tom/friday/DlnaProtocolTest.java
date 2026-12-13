@@ -154,7 +154,7 @@ public class DlnaProtocolTest {
     @Test public void windowsDescriptionAndEventedScpd(){
         String desc=DlnaProtocol.description(UDN);
         for(String token:new String[]{"DMR-1.50","MS_DigitalMediaDeviceClass_DMR_V001","Multimedia.DMR",
-                "xmlns:dlna=","xmlns:pnpx=","xmlns:df=","Friday Smart Clock Media Renderer","<serialNumber>00000000000040008000000000000001</serialNumber>","<modelNumber>0.7.1</modelNumber>"})
+                "xmlns:dlna=","xmlns:pnpx=","xmlns:df=","Friday Smart Clock Media Renderer","<serialNumber>00000000000040008000000000000001</serialNumber>","<modelNumber>0.7.2</modelNumber>"})
             assertTrue(token,desc.contains(token));
         String av=DlnaProtocol.scpd(DlnaProtocol.AV),rc=DlnaProtocol.scpd(DlnaProtocol.RC),cm=DlnaProtocol.scpd(DlnaProtocol.CM);
         for(String action:new String[]{"GetCurrentTransportActions","GetTransportSettings"})assertTrue(av.contains("<name>"+action+"</name>"));
@@ -164,7 +164,7 @@ public class DlnaProtocolTest {
         for(String mime:new String[]{"video/mpeg","video/3gpp","audio/x-m4a","audio/L16"})assertTrue(DlnaProtocol.SINK.contains(mime));
         assertEquals("Play,Stop,Pause,Seek",DlnaProtocol.actions(true));assertEquals("Play,Stop",DlnaProtocol.actions(false));
         String reply=DlnaProtocol.searchReply(UDN,DlnaProtocol.DEVICE,"http://192.168.1.20:8200/description.xml");
-        assertTrue(reply.contains("SERVER: Android/10 UPnP/1.0 Friday/0.7.1\r\n"));assertTrue(reply.contains("CONTENT-LENGTH: 0\r\n"));
+        assertTrue(reply.contains("SERVER: Android/10 UPnP/1.0 Friday/0.7.2\r\n"));assertTrue(reply.contains("CONTENT-LENGTH: 0\r\n"));
         assertTrue(reply.matches("(?s).*DATE: [A-Z][a-z]{2}, [0-9]{2} [A-Z][a-z]{2} [0-9]{4} [0-9:]{8} GMT\r\n.*"));
     }
     @Test public void bodylessMethods(){
@@ -247,5 +247,97 @@ public class DlnaProtocolTest {
             assertNull(sent.poll(200,java.util.concurrent.TimeUnit.MILLISECONDS));
             assertFalse(gena.renew(DlnaProtocol.AV,sub.sid,cb.address,600));
         }finally{gena.stop();}
+    }
+    @Test public void requiredActionsAndWindowsProfiles()throws Exception{
+        String desc=DlnaProtocol.description(UDN,"http://192.168.1.20:8200");
+        assertTrue(desc.contains("<URLBase>http://192.168.1.20:8200</URLBase>"));
+        assertTrue(desc.contains("<dlna:X_DLNADOC xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\">DMR-1.50</dlna:X_DLNADOC>"));
+        assertTrue(desc.contains("<dlna:X_DLNACAP xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\"/>"));
+        assertFalse(DlnaProtocol.description(UDN).contains("<URLBase>"));
+        DocumentBuilderFactory f=DocumentBuilderFactory.newInstance();f.setNamespaceAware(true);
+        org.w3c.dom.Document d=f.newDocumentBuilder().parse(new InputSource(new StringReader(desc)));
+        assertEquals("http://192.168.1.20:8200",d.getElementsByTagNameNS("*","URLBase").item(0).getTextContent());
+        String av=DlnaProtocol.scpd(DlnaProtocol.AV),rc=DlnaProtocol.scpd(DlnaProtocol.RC),cm=DlnaProtocol.scpd(DlnaProtocol.CM);
+        for(String action:new String[]{"Next","Previous","SetPlayMode"})assertTrue(av.contains("<name>"+action+"</name>"));
+        for(String action:new String[]{"ListPresets","SelectPreset"})assertTrue(rc.contains("<name>"+action+"</name>"));
+        assertTrue(av.contains("<name>NewPlayMode</name><direction>in</direction><relatedStateVariable>CurrentPlayMode</relatedStateVariable>"));
+        assertTrue(rc.contains("<name>PresetName</name><direction>in</direction><relatedStateVariable>A_ARG_TYPE_PresetName</relatedStateVariable>"));
+        assertTrue(rc.contains("<name>CurrentPresetNameList</name><direction>out</direction><relatedStateVariable>PresetNameList</relatedStateVariable>"));
+        for(String value:new String[]{"Input","Output","OK","ContentFormatMismatch","InsufficientBandwidth","UnreliableChannel","Unknown"})
+            assertTrue(cm.contains("<allowedValue>"+value+"</allowedValue>"));
+        for(String mime:new String[]{"video/mp4","video/x-matroska","video/webm","video/mpeg","video/3gpp",
+                "application/vnd.apple.mpegurl","audio/mpeg","audio/mp4","audio/aac","audio/x-m4a","audio/flac","audio/ogg","audio/wav","audio/L16",
+                "video/x-ms-wmv","video/x-ms-asf","video/mp2ts","audio/x-ms-wma","audio/x-wav"})
+            assertTrue(Arrays.asList(DlnaProtocol.SINK.split(",")).contains("http-get:*:"+mime+":*"));
+        String[] profiles={"video/mp4:AVC_MP4_MP_SD_AAC_MULT5","video/mpeg:MPEG_PS_PAL","audio/mpeg:MP3","audio/L16:LPCM"};
+        for(String profile:profiles){
+            String[] parts=profile.split(":");
+            assertTrue(Arrays.asList(DlnaProtocol.SINK.split(",")).contains("http-get:*:"+parts[0]+":DLNA.ORG_PN="+parts[1]+";DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"));
+        }
+        for(String action:new String[]{"Next","Previous"}){
+            DlnaProtocol.Action a=DlnaProtocol.parseSoap(soap(DlnaProtocol.AV,action,"<InstanceID>0</InstanceID>"));
+            assertEquals(action,a.name);assertTrue(DlnaProtocol.response(a).contains(action+"Response"));
+        }
+        DlnaProtocol.Action mode=DlnaProtocol.parseSoap(soap(DlnaProtocol.AV,"SetPlayMode","<InstanceID>0</InstanceID><NewPlayMode>NORMAL</NewPlayMode>"));
+        assertTrue(DlnaProtocol.normalPlayMode(mode.get("NewPlayMode")));assertFalse(DlnaProtocol.normalPlayMode("REPEAT_ALL"));
+        DlnaProtocol.Action list=DlnaProtocol.parseSoap(soap(DlnaProtocol.RC,"ListPresets","<InstanceID>0</InstanceID>"));
+        assertTrue(DlnaProtocol.response(list,"CurrentPresetNameList","FactoryDefaults").contains("<CurrentPresetNameList>FactoryDefaults</CurrentPresetNameList>"));
+        DlnaProtocol.Action preset=DlnaProtocol.parseSoap(soap(DlnaProtocol.RC,"SelectPreset","<InstanceID>0</InstanceID><PresetName>FactoryDefaults</PresetName>"));
+        assertTrue(DlnaProtocol.factoryPreset(preset.get("PresetName")));assertFalse(DlnaProtocol.factoryPreset("Other"));
+    }
+    @Test public void continueIsFlushedBeforeBody()throws Exception{
+        String header="POST /connection/control HTTP/1.1\r\nHost: 192.168.1.20:8200\r\nExpect: 100-continue\r\nContent-Length: 3\r\n\r\n";
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        InputStream input=new ByteArrayInputStream((header+"abc").getBytes(StandardCharsets.US_ASCII)){
+            @Override public synchronized int read(byte[] b,int off,int len){
+                assertEquals("HTTP/1.1 100 Continue\r\n\r\n",new String(out.toByteArray(),StandardCharsets.US_ASCII));
+                return super.read(b,off,len);
+            }
+        };
+        assertEquals("abc",LanMediaServer.readRequest(input,out).body);
+        for(String tail:new String[]{"Content-Length: 32769\r\n\r\n","Transfer-Encoding: chunked\r\n\r\n","\r\n",
+                "Content-Length: 3\r\nContent-Length: 3\r\n\r\nabc"}){
+            ByteArrayOutputStream rejected=new ByteArrayOutputStream();
+            assertThrows(LanMediaServer.HttpError.class,()->LanMediaServer.readRequest(new ByteArrayInputStream(
+                    ("POST /connection/control HTTP/1.1\r\nExpect: 100-continue\r\n"+tail).getBytes(StandardCharsets.US_ASCII)),rejected));
+            assertEquals(0,rejected.size());
+        }
+    }
+    @Test public void duplicateHeadersKeepSafeFirstAndRejectCritical()throws Exception{
+        LanMediaServer.Request req=request("GET /description.xml HTTP/1.1\r\nHost: 192.168.1.20:8200\r\nAccept: text/xml\r\naccept: */*\r\nCache-Control: no-cache\r\nCache-Control: max-age=0\r\n\r\n");
+        assertEquals("text/xml",req.header("accept"));assertEquals("no-cache",req.header("cache-control"));
+        for(String key:new String[]{"host","content-length","transfer-encoding","origin","x-friday-pin","soapaction",
+                "callback","sid","nt","timeout","content-type","expect"}){
+            LanMediaServer.HttpError error=assertThrows(LanMediaServer.HttpError.class,()->request(
+                    "GET /description.xml HTTP/1.1\r\n"+key+": value\r\n"+key.toUpperCase(Locale.ROOT)+": value\r\n\r\n"));
+            assertEquals(400,error.code);assertEquals("dup_header",error.reason);
+            assertEquals("GET",error.method);assertEquals("/description.xml",error.path);
+        }
+    }
+    @Test public void xmlResponseHeadersAndWebSecurity()throws Exception{
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        LanMediaServer.reply(out,200,"text/xml","<x/>",false,true);
+        String response=new String(out.toByteArray(),StandardCharsets.UTF_8);
+        assertTrue(response.contains("Content-Type: text/xml; charset=\"utf-8\"\r\n"));
+        assertTrue(response.contains("DATE: "));assertTrue(response.contains("SERVER: "+DlnaProtocol.SERVER+"\r\n"));
+        assertTrue(response.contains("\r\nEXT:\r\n"));assertTrue(response.endsWith("\r\n\r\n<x/>"));
+        out.reset();LanMediaServer.reply(out,200,"text/xml","<x/>",true,false);
+        response=new String(out.toByteArray(),StandardCharsets.UTF_8);
+        assertTrue(response.contains("Content-Length: 4\r\n"));assertFalse(response.contains("\r\nEXT:"));assertTrue(response.endsWith("\r\n\r\n"));
+        out.reset();LanMediaServer.reply(out,500,"text/xml","<Fault/>",false,true);
+        assertFalse(new String(out.toByteArray(),StandardCharsets.UTF_8).contains("\r\nEXT:"));
+        out.reset();LanMediaServer.reply(out,200,"application/json","{}",false,false);
+        response=new String(out.toByteArray(),StandardCharsets.UTF_8);
+        for(String header:new String[]{"Cache-Control: no-store","X-Content-Type-Options: nosniff","Content-Security-Policy:"})assertTrue(response.contains(header));
+    }
+    @Test public void httpLogOnlyFixedTokens(){
+        assertEquals("http_rejected method=POST path=/connection/control status=400 reason=dup_header",
+                FridayLog.rejectionLine("POST","/connection/control",400,"dup_header"));
+        assertEquals("http_rejected method=OTHER path=other status=400 reason=invalid",
+                FridayLog.rejectionLine("POST\nsecret","/unknown?private",123,"secret"));
+        assertEquals("http_rejected method=OTHER path=other status=403 reason=invalid",
+                FridayLog.rejectionLine(null,null,403,null));
+        assertEquals("http_rejected method=HEAD path=/description.xml status=404 reason=not_found",
+                FridayLog.rejectionLine("HEAD","/description.xml",404,"not_found"));
     }
 }

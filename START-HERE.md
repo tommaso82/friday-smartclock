@@ -1,3 +1,14 @@
+# Friday standalone — 0.7.2-alpha
+
+Candidate versionCode 9, package tom.friday, release/0.7.2, exact base 96b1e3377e8e907bca87045b18f8310c70972f79 (green CI). Owner reports physical 0.7.1 SOAP, GENA subscribe/initial NOTIFY/unsubscribe, multicast M-SEARCH, Windows native upnp.dll GetProtocolInfo and DAFUPnPProvider Multimedia.DMR classification working. SupportsVideo/SupportsAudio remain false; Windows Cast to Device inclusion is not yet demonstrated.
+
+- Optional return_to_clock_on_idle (default false), saved with Avvia. PlayerActivity launches stock Google clock on IDLE only while resumed; otherwise finishes without stealing focus. Explicit clock button unchanged.
+- DMR description adds URLBase derived from the accepted socket's local address, explicit X_DLNADOC/X_DLNACAP, updated version. Sink adds legacy Windows MIME types and four explicit DLNA profiles; advertised formats are not proof of codec decoding support. Next/Previous are successful no-ops for single-track playback; SetPlayMode accepts NORMAL only (712 otherwise); ListPresets/SelectPreset accept FactoryDefaults only (701 otherwise). No player changes. CM direction/status allowed values. XML headers use quoted UTF-8, DATE/SERVER, EXT on successful SOAP only.
+- HTTP accepts repeated non-critical headers (first value retained), rejects critical duplicates and all transfer encoding. Valid POST Expect: 100-continue gets interim response before reading body; unsupported expectations rejected. Header/body limits, peer/Host/Origin checks and PIN remain. Rejections use whitelist-only diagnostics; SOAP error diagnostics retained. No raw request data. GENA limits unchanged.
+- Tests cover descriptions/SCPDs/profile entries, SOAP actions and allowed arguments, interim response before body, duplicate headers, XML/Web response headers and sanitized diagnostics. No new Gradle dependencies, C++/NDK changes, or changes to wake/voice/audio/radio/MediaPlayer pipelines. Windows DAF audio/video flags and Google clock foreground behavior require device retesting.
+
+## Previous checkpoint
+
 # Friday standalone — 0.7.1-alpha
 
 Candidate versionCode 8, package tom.friday, release/0.7.1, exact base a1adbc592306fca65eff7be52543e3f02338eafa (green CI). Owner reports physical 0.7.0 Now Playing, Web LAN, HLS/MP4 hardware decoding (AVC, 48.8 MB PSS), SSDP NOTIFY working; SOAP returns 402 before header validation and Windows PlayTo does not list the renderer.
