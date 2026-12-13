@@ -1,0 +1,152 @@
+package tom.friday;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
+import android.widget.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class MainActivity extends Activity {
+    private static final AtomicBoolean hotwordBusy=new AtomicBoolean();
+    private EditText key,model;
+    private Spinner wake,voice,wakeSource,liveSource,conversationMode;
+    private CheckBox timed, wakeDiagnostics, rapidWake, listenCue, persistentAudio;
+    private Spinner fridayCutoff,nabuCutoff,jarvisCutoff,aec,ns,agc,wakeProfile,wakeChannel,cueVolume;
+    private TextView status,google;
+    private String pending;
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(16,12,16,12);scroll.addView(l);
+        TextView title=new TextView(this);title.setText("Friday · 0.6.0-alpha · Audio persistente");title.setTextSize(24);l.addView(title);
+        status=new TextView(this);l.addView(status);
+        key=new EditText(this);key.setSingleLine();key.setHint("Chiave API Gemini");key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setText(FridayPrefs.key(this));l.addView(key);
+        model=new EditText(this);model.setSingleLine();model.setHint("Modello Gemini Live");model.setText(FridayPrefs.model(this));l.addView(model);
+        wake=new Spinner(this);wake.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,WakeOptions.LABELS));wake.setSelection(WakeOptions.index(FridayPrefs.wake(this)));l.addView(wake);
+        TextView voiceLabel=new TextView(this);voiceLabel.setText("Voce Gemini (dalla prossima sessione)");l.addView(voiceLabel);
+        voice=new Spinner(this);voice.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,GeminiProtocol.VOICES));
+        int selectedVoice=java.util.Arrays.asList(GeminiProtocol.VOICES).indexOf(FridayPrefs.voice(this));voice.setSelection(Math.max(0,selectedVoice));l.addView(voice);
+        conversationMode=picker(l,"Conversazione (dalla prossima sessione)",new String[]{"Essenziale","Naturale","Continuativa"},FridayPrefs.conversationMode(this).ordinal());
+        TextView audioLab=new TextView(this);audioLab.setText("Audio Lab · provider persistente");audioLab.setTextSize(18);l.addView(audioLab);
+        wakeProfile=picker(l,"Pipeline wake",WakeCaptureOptions.labels(),FridayPrefs.wakeProfile(this));
+        wakeChannel=picker(l,"Canale (solo Native Stereo)",WakeCaptureOptions.channelLabels(),FridayPrefs.wakeChannel(this));
+        wakeSource=sourcePicker(l,"Microfono wake word",FridayPrefs.wakeSource(this));
+        liveSource=sourcePicker(l,"Microfono Gemini (solo percorso separato)",FridayPrefs.liveSource(this));
+        persistentAudio=new CheckBox(this);persistentAudio.setText("Audio persistente (Native): wake e Gemini condividono il microfono");persistentAudio.setChecked(FridayPrefs.persistentAudio(this));l.addView(persistentAudio);
+        TextView audioHelp=new TextView(this);audioHelp.setText("Native 48k stereo + source 7 è il riferimento. Persistente usa la sorgente wake anche per Gemini; la sorgente Gemini salvata vale solo nel percorso separato. Mono/Legacy mantengono il percorso precedente. Ferma → scegli → Avvia.");l.addView(audioHelp);
+        LinearLayout lab=new LinearLayout(this);l.addView(lab);
+        button(lab,"6 / 6",v->{wakeSource.setSelection(AudioSourceOptions.index(6));liveSource.setSelection(AudioSourceOptions.index(6));});
+        button(lab,"7 / 7",v->{wakeSource.setSelection(AudioSourceOptions.index(7));liveSource.setSelection(AudioSourceOptions.index(7));});
+        button(lab,"7 / 6",v->{wakeSource.setSelection(AudioSourceOptions.index(7));liveSource.setSelection(AudioSourceOptions.index(6));});
+        button(lab,"6 / 7",v->{wakeSource.setSelection(AudioSourceOptions.index(6));liveSource.setSelection(AudioSourceOptions.index(7));});
+        wakeDiagnostics=new CheckBox(this);wakeDiagnostics.setText("Diagnostica wake continua (1 s)");wakeDiagnostics.setChecked(FridayPrefs.wakeDiagnostics(this));l.addView(wakeDiagnostics);
+        rapidWake=new CheckBox(this);rapidWake.setText("Riarmo rapido (sperimentale; solo Realtime/Native)");rapidWake.setChecked(FridayPrefs.rapidWake(this));l.addView(rapidWake);
+        listenCue=new CheckBox(this);listenCue.setText("Segnale acustico di ascolto iniziale Gemini");listenCue.setChecked(FridayPrefs.listenCue(this));l.addView(listenCue);
+        String[] cueVolumes=new String[100];
+        for(int i=0;i<cueVolumes.length;i++)cueVolumes[i]=(i+1)+"%";
+        cueVolume=picker(l,"Volume segnale acustico",cueVolumes,FridayPrefs.listenCueVolume(this)-1);
+        fridayCutoff=cutoffPicker(l,"Soglia Hey Friday",FridayPrefs.wakeCutoff(this,"friday"));
+        nabuCutoff=cutoffPicker(l,"Soglia Okay Nabu",FridayPrefs.wakeCutoff(this,"nabu"));
+        jarvisCutoff=cutoffPicker(l,"Soglia Hey Jarvis",FridayPrefs.wakeCutoff(this,"jarvis"));
+        aec=effectPicker(l,"AEC wake",FridayPrefs.wakeEffect(this,"aec"));
+        ns=effectPicker(l,"NS wake",FridayPrefs.wakeEffect(this,"ns"));
+        agc=effectPicker(l,"AGC wake",FridayPrefs.wakeEffect(this,"agc"));
+        TextView effectHelp=new TextView(this);effectHelp.setText("Automatico = nessuna modifica. ON/OFF sperimentale sul recorder wake, condiviso con Gemini in modalità persistente. Ferma prima di cambiare. Soglia bassa può causare false attivazioni.");l.addView(effectHelp);
+        timed=new CheckBox(this);timed.setText("Sveglie e timer sperimentali (possibili crash UI Google)");timed.setChecked(FridayPrefs.timed(this));l.addView(timed);
+        LinearLayout row=new LinearLayout(this);l.addView(row);
+        button(row,"Avvia",v->start("start"));button(row,"Parla ora",v->start("talk"));button(row,"Ferma",v->{stopService(new Intent(this,FridayVoiceService.class));status.setText("Arresto richiesto");});
+        LinearLayout trialRow=new LinearLayout(this);l.addView(trialRow);
+        button(trialRow,"Prova wake locale",v->{
+            if (FridayVoiceService.running) { status.setText("Premi Ferma, poi Prova wake locale."); return; }
+            FridayPrefs.get(this).edit().putString("wake",WakeOptions.id(wake.getSelectedItemPosition()))
+                .putInt("wake_source",AudioSourceOptions.at(wakeSource.getSelectedItemPosition())).apply();
+            saveWakeOptions();
+            requestMic("trial");
+        });
+        TextView trialHelp=new TextView(this);
+        trialHelp.setText("Prova locale: apri Orologio Google entro 10 s. Dopo 5 s di silenzio, pronuncia la frase una volta ogni 5 s per cinque volte. Aggiorna stato per il risultato.");
+        l.addView(trialHelp);
+        LinearLayout other=new LinearLayout(this);l.addView(other);
+        button(other,"Orologio Google",v->home());button(other,"Aggiorna stato",v->refresh());
+        google=new TextView(this);google.setText("Ok Google: stato da leggere");l.addView(google);
+        LinearLayout control=new LinearLayout(this);l.addView(control);
+        button(control,"Leggi",v->hotword(null,false));
+        button(control,"Disattiva",v->new AlertDialog.Builder(this).setTitle("Disattivare Ok Google?").setMessage("Prova il controllo della sola hotword originale. Non disattiva MediaShell. Potrebbe non liberare il microfono. Per tornare allo stato iniziale premi Ripristina.").setNegativeButton("Annulla",null).setPositiveButton("Disattiva",(d,w)->hotword(false,false)).show());
+        button(control,"Riattiva",v->hotword(true,false));
+        button(control,"Ripristina",v->hotword(null,true));
+        TextView help=new TextView(this);help.setText("Avvia salva e attiva Friday senza cambiare schermata. Parla ora avvia senza wake word. Orologio Google apre il quadrante originale. Ok Google cambia solo su richiesta; Ferma non ripristina la hotword. Non usare il bridge sperimentale come unica sveglia.");l.addView(help);
+        setContentView(scroll);refresh();
+    }
+    private Spinner cutoffPicker(LinearLayout layout,String name,int value){
+        String[] labels=new String[91];labels[0]="Predefinita modello";
+        for(int i=1;i<labels.length;i++)labels[i]=(i+9)+"%";
+        return picker(layout,name,labels,value==0?0:value-9);
+    }
+    private Spinner effectPicker(LinearLayout layout,String name,int value){
+        return picker(layout,name,new String[]{"Automatico (stock)","OFF (prova)","ON (prova)"},value);
+    }
+    private Spinner picker(LinearLayout layout,String name,String[] labels,int index){
+        TextView caption=new TextView(this);caption.setText(name);layout.addView(caption);
+        Spinner s=new Spinner(this);s.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,labels));s.setSelection(index);layout.addView(s);return s;
+    }
+    private int cutoffValue(Spinner s){int i=s.getSelectedItemPosition();return i<=0?0:i+9;}
+    private void saveWakeOptions(){
+        FridayPrefs.get(this).edit().putInt("wake_profile",wakeProfile.getSelectedItemPosition()).putInt("wake_channel",wakeChannel.getSelectedItemPosition()).putBoolean("wake_diagnostics",wakeDiagnostics.isChecked())
+            .putInt("cutoff_friday",cutoffValue(fridayCutoff)).putInt("cutoff_nabu",cutoffValue(nabuCutoff)).putInt("cutoff_jarvis",cutoffValue(jarvisCutoff))
+            .putBoolean("wake_rapid",rapidWake.isChecked()).putBoolean("listen_cue",listenCue.isChecked()).putInt("listen_cue_volume",WakeOptions.cueVolume(cueVolume.getSelectedItemPosition()+1)).putBoolean("persistent_audio",persistentAudio.isChecked())
+            .putInt("wake_effect_aec",aec.getSelectedItemPosition()).putInt("wake_effect_ns",ns.getSelectedItemPosition())
+            .putInt("wake_effect_agc",agc.getSelectedItemPosition()).apply();
+    }
+    private Spinner sourcePicker(LinearLayout layout,String label,int source){
+        TextView caption=new TextView(this);caption.setText(label);layout.addView(caption);
+        Spinner picker=new Spinner(this);picker.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,AudioSourceOptions.labels()));picker.setSelection(AudioSourceOptions.index(source));layout.addView(picker);return picker;
+    }
+    private void button(LinearLayout row,String name,View.OnClickListener action){Button b=new Button(this);b.setText(name);b.setAllCaps(false);b.setOnClickListener(action);row.addView(b,new LinearLayout.LayoutParams(0,-2,1));}
+    @Override protected void onResume(){super.onResume();if(status!=null)refresh();}
+    private void refresh(){status.setText((FridayVoiceService.running?FridayVoiceService.status:"Assistente fermo")+"\nPipeline: "+WakeCaptureOptions.name(FridayPrefs.wakeProfile(this))+" · "+WakeCaptureOptions.channelName(FridayPrefs.wakeChannel(this))+"\nAudio persistente: "+(FridayPrefs.persistentAudio(this)&&FridayPrefs.wakeProfile(this)==WakeCaptureOptions.NATIVE?"ON (sorgente wake condivisa)":"OFF (sorgenti separate)")+"\nSorgenti salvate: wake "+FridayPrefs.wakeSource(this)+" / Gemini legacy "+FridayPrefs.liveSource(this)+"\n"+FridayPrefs.get(this).getString("trial_result",""));}
+    private void hotword(Boolean desired,boolean restore){
+        if(!hotwordBusy.compareAndSet(false,true)){google.setText("Ok Google: operazione in corso");return;}
+        google.setText("Ok Google: verifica in corso…");
+        ContextHolder holder=new ContextHolder(getApplicationContext());
+        new Thread(()->{
+            String result;
+            try{result=restore?HotwordControl.restore(holder.context):HotwordControl.execute(holder.context,desired);}
+            catch(Exception e){result="Ok Google: esito non verificato · "+e.getClass().getSimpleName();}
+            finally{hotwordBusy.set(false);}
+            android.util.Log.i("Friday","hotword "+result);
+            final String value=result;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())google.setText(value);});
+        },"friday-hotword").start();
+    }
+    private static final class ContextHolder {
+        final android.content.Context context;
+        ContextHolder(android.content.Context context){this.context=context;}
+    }
+    private void home(){
+        try{
+            startActivity(new Intent("launch_quartz_action").setClassName("com.google.assistant.launcher","com.google.assistant.surfaces.clock.launcher.AssistantLauncherActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }catch(Exception e){status.setText("Orologio Google non disponibile · "+e.getClass().getSimpleName());}
+    }
+    private void start(String action){
+        String k=key.getText().toString().trim(),m=model.getText().toString().trim();
+        if(k.isEmpty()||!GeminiProtocol.validModel(m)){status.setText("Inserisci chiave API e modello Live valido.");return;}
+        if(timed.isChecked()&&!FridayPrefs.timed(this)){
+            new AlertDialog.Builder(this).setTitle("Bridge sperimentale").setMessage("Sveglie e timer usano un callback non ancora validato. Il launcher Google ha avuto crash durante i test. Abilita solo per prove, non per sveglie importanti.").setNegativeButton("Annulla",null).setPositiveButton("Abilita",(d,w)->saveAndStart(action)).show();
+        }else saveAndStart(action);
+    }
+    private void saveAndStart(String action){
+        FridayPrefs.get(this).edit().putString("key",key.getText().toString().trim()).putString("model",model.getText().toString().trim()).putString("wake",WakeOptions.id(wake.getSelectedItemPosition())).putString("voice",GeminiProtocol.VOICES[voice.getSelectedItemPosition()]).putString("conversation_mode",conversationMode.getSelectedItemPosition()==0?"essential":conversationMode.getSelectedItemPosition()==2?"continuous":"natural").putBoolean("timed",timed.isChecked()).putInt("wake_source",AudioSourceOptions.at(wakeSource.getSelectedItemPosition())).putInt("live_source",AudioSourceOptions.at(liveSource.getSelectedItemPosition())).apply();
+        saveWakeOptions();
+        requestMic(action);
+    }
+    private void requestMic(String action){
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){pending=action;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);return;}
+        dispatch(action);
+    }
+    private void dispatch(String action){startForegroundService(new Intent(this,FridayVoiceService.class).setAction(action));status.setText("Avvio richiesto");}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(request==1&&grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED&&pending!=null){String a=pending;pending=null;dispatch(a);}else status.setText("Permesso microfono necessario");}
+}

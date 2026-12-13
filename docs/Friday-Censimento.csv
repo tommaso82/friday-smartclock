@@ -1,0 +1,107 @@
+ID,Area,Colore originale,Funzione,Evidenza,Friday 0.5.2,Riferimento tecnico,Riscontro o limite
+TEM-01,Sveglie e timer,🟢,Elencare sveglie e timer,A,list_events,T1,Entrambe le liste osservate. Nella 0.5.2 esito qualitativo sul timer attivo.
+TEM-02,Sveglie e timer,🟢,Creare sveglie singole,A,create_alarm,T5 · data,Comparsa in lista alle 01:58. Affidabilità dello squillo aperta.
+TEM-03,Sveglie e timer,🟡,Creare sveglie ricorrenti,B,create_recurring_alarm,T5 · ricorrenza,Giorni 0 domenica … 6 sabato. Serve riscontro del calendario sul clock.
+TEM-04,Sveglie e timer,🟡,Modificare sveglie,B,edit_alarm,T8,"Solo ora e minuti. Verificare stesso ID, calendario e stato."
+TEM-05,Sveglie e timer,🟡,Abilitare sveglie,B,enable_alarm,T6 · true,Manca prova isolata del passaggio 4 → 1.
+TEM-06,Sveglie e timer,🟢,Disabilitare sveglie,A,disable_alarm,T6 · false,Stesso ID osservato in transizione 1 → 4.
+TEM-07,Sveglie e timer,🟡,Eliminare sveglie,B,delete_alarm,T2 · sveglia,Da dimostrare la scomparsa del solo ID scelto.
+TEM-08,Sveglie e timer,🟡,Saltare la prossima ricorrenza,B,—,T9,Verificare che resti pianificata la ricorrenza seguente.
+TEM-09,Sveglie e timer,🟡,Posticipare lo squillo (snooze),B,—,T4 · Lbus.k 0x138608,Serve un secondo squillo al momento previsto.
+TEM-10,Sveglie e timer,🟡,Interrompere la suoneria,B,—,T3,Risposta osservata in una prova con crash. Esito inconcludente.
+TEM-11,Sveglie e timer,🟡,Cambiare suoneria,B,—,T8 singola / T11 predefinita,Lbgz distingue tipo e ID. L’elenco UI è più corto dell’enum.
+TEM-12,Sveglie e timer,🟡,Ascoltare un’anteprima,B,—,T10 · PreviewAlarmSoundRequest,LA 0xabbcee legge anche il campo 8. Significato aperto.
+TEM-13,Sveglie e timer,🟡,Impostare durata snooze,B,—,T11 · Lbhf.1,Millisecondi. Lchn.onStop 0x16e9bc. Verificare il valore riletto.
+TEM-14,Sveglie e timer,🟡,Impostare durata suoneria,B,—,T11 · Lbhf.2,Millisecondi. Lcgq.onStop 0x16a500. Verificare il valore riletto.
+TEM-15,Sveglie e timer,🔵,Creare timer,B,—,D4 · ExecuteLocalActionRequest → timer.CREATE_TIMER,Catena fino a scheduler.SET e 8/8 offline. Manca accettazione sul clock.
+TEM-16,Sveglie e timer,🟢,Mettere in pausa timer,A,pause_timer,T7 · true,Stesso ID 1 → 2. Riscontro qualitativo anche nella 0.5.2.
+TEM-17,Sveglie e timer,🟢,Riprendere timer,A,resume_timer,T7 · false,Stesso ID 2 → 1 nel probe. Da confermare nella build attuale.
+TEM-18,Sveglie e timer,🟢,Eliminare timer,A,delete_timer,T2 · timer,Un timer → zero con sveglia invariata nel probe.
+TEM-19,Sveglie e timer,🔵,Estendere timer,B,—,LA AddTimeToTimer 0x5d18b8,Interno. Solo incremento positivo. Manca ingresso da Friday.
+TEM-20,Sveglie e timer,🔵,Resettare timer,B,—,LA ResetTimer 0x5d1e08,Interno. Riparte dalla durata originale. Ingresso aperto.
+TEM-21,Sveglie e timer,🔵,Avviare cronometro,B,—,LA StartStopwatch 0x589866,Registrazione RPC. Nessun avvio osservato da app.
+TEM-22,Sveglie e timer,🔵,Mettere in pausa cronometro,B,—,LA PauseStopwatch 0x5898a0,Registrazione RPC. Accesso esterno ignoto.
+TEM-23,Sveglie e timer,🔵,Resettare cronometro,B,—,LA ResetStopwatch 0x5898da,Registrazione RPC. Accesso esterno ignoto.
+AUD-01,Audio e assistente Google,🟢,Leggere volume multimediale,A,get_device_status,C23,Valore intero multimediale osservato.
+AUD-02,Audio e assistente Google,🟢,Impostare volume multimediale,A,set_volume,C22 → C23,78 → 73 → 78 osservato.
+AUD-03,Audio e assistente Google,🟢,Leggere volume sveglia,A,get_device_status,C17,Valore intero indipendente dal volume media.
+AUD-04,Audio e assistente Google,🟢,Impostare volume sveglia,A,set_volume,C16 → C17,"Richiesto 41, letto 40. Ripristino 45 rispetto a 46 iniziale."
+AUD-05,Audio e assistente Google,🟢,Leggere mute microfono Android,A,get_device_status,AudioManager.isMicrophoneMute,Stato Android. La disponibilità del flusso audio richiede altre prove.
+AUD-06,Audio e assistente Google,🟢,Leggere sensibilità microfono,A,—,O11,−29 coincide con il valore di riserva. Unità da verificare.
+AUD-07,Audio e assistente Google,🟢,Leggere limite volume OEM,A,—,O14,Costante 80 della build. Tenere separata dalla scala Core.
+AUD-08,Audio e assistente Google,🟡,Leggere ritardo audio multizona,B,—,O19,Valore di riserva 10. Unità e ritardo reale ignoti.
+AUD-09,Audio e assistente Google,🟢,Leggere stato hotword Google,A,UI,G5,"Lettura storica, pulsante Leggi."
+AUD-10,Audio e assistente Google,🟢,Abilitare o disabilitare hotword,A*,UI,G6 → G5,"OFF temporaneo, poi ON. Persistenza e causa del ritorno ignote."
+AUD-11,Audio e assistente Google,🟡,Avviare conversazione Google,B,—,G2,Assistant stock. Da verificare l’avvio effettivo.
+AUD-12,Audio e assistente Google,🟡,Interrompere conversazione Google,B,—,G3,Verificare la fine della conversazione stock.
+AUD-13,Audio e assistente Google,🟡,Inviare richiesta testuale a Google,B,—,D5 · Lbuw.sendTextQuery 0x13ab74,text.QUERY è asincrona. Esito e dipendenza dalla rete aperti.
+AUD-14,Audio e assistente Google,🟡,Identificare voce Assistant,B,—,G10,Restituisce una stringa sul tipo di voce. Nessuna identificazione del parlante.
+AUD-15,Audio e assistente Google,🟢,Ricevere eventi Assistant,A*,interno,G1 → F9,Confermato il ramo display. Gli altri eventi F richiedono prove distinte.
+MED-01,Google Cast e multimedia,🟡,Leggere stato Cast,B,—,K6 · CastStatus,"CAST_STATE, IDLE_SCREEN e LOCAL_PLAYBACK. Risposta reale da verificare."
+MED-02,Google Cast e multimedia,🟡,Leggere versione Cast,B,—,K16,Stringa versione del motore.
+MED-03,Google Cast e multimedia,🟡,Identificare applicazione attiva,B,—,"K6 · APP_ID, DISPLAY_NAME",App Cast attiva. Distinta dall’Activity Android in primo piano.
+MED-04,Google Cast e multimedia,🟡,"Leggere titolo, artista, album e copertina",B,—,K7 · MEDIA_INFO → METADATA,"TITLE, ARTIST, ALBUM_NAME e IMAGES facoltativi."
+MED-05,Google Cast e multimedia,🟡,Leggere durata e posizione riproduzione,B,—,"K7 · DURATION, CURRENT_TIME",Double. Durata assente possibile con −1. Secondi da verificare.
+MED-06,Google Cast e multimedia,🟡,Avviare receiver Cast,B,—,K21,Richiede receiver ID compatibile. Controllare APP_ID risultante.
+MED-07,Google Cast e multimedia,🟡,Interrompere receiver Cast,B,—,K11,Verificare uscita dall’app Cast corrente.
+MED-08,Google Cast e multimedia,🟡,Mettere in pausa riproduzione,B,—,K9 → K7,Maschera 1. Confermare PAUSED. I tasti Android non provano Cast.
+MED-09,Google Cast e multimedia,🟡,Riprendere riproduzione,B,—,K10 → K7,Confermare PLAYING e avanzamento della stessa sessione.
+MED-10,Google Cast e multimedia,🟡,Traccia successiva,B,—,K12 → K7,Maschera 64. Verificare cambio di traccia.
+MED-11,Google Cast e multimedia,🟡,Traccia precedente,B,—,K13 → K7,Maschera 128. Verificare la coda effettiva.
+MED-12,Google Cast e multimedia,🟡,Spostare posizione (seek),B,—,K14 → K7,Maschera 2. Unità del double da confermare.
+MED-13,Google Cast e multimedia,🟡,Attivare sottotitoli,B,—,K22 → K7,Verificare HAS_TEXT_TRACKS e IS_CAPTIONS_ENABLED.
+MED-14,Google Cast e multimedia,🟡,Sospendere o riattivare Cast,B,—,K5 / K8,Riguarda il servizio Cast. Differente dalla pausa del brano.
+MED-15,Google Cast e multimedia,🟡,Modificare nome dispositivo Cast,B,—,K4 → K6,Controllare DEVICE_NAME e persistenza.
+MED-16,Google Cast e multimedia,🟡,Gestire sessioni e callback Cast,B,—,K15 / K17 / K18,ID sessione e registrazione o rimozione callback.
+MED-17,Google Cast e multimedia,🟡,Controllare dispositivi multimediali remoti,B,—,R1–R6,Gestione app e sessione. Compatibilità dei destinatari ignota.
+MED-18,Google Cast e multimedia,🟡,Scoprire sessioni multimediali remote,B,—,R8 / R9,Sottoscrizioni distinte per dispositivi e sessioni attive.
+MED-19,Google Cast e multimedia,🟡,Inviare messaggi e comandi a receiver remoti,B,—,R7 / R10,Contratti stringa e byte distinti. Payload applicativo da verificare.
+MED-20,Google Cast e multimedia,🔵,Riprodurre YouTube o video,C,—,K21 generico,Mancano receiver compatibile e riproduzione osservata sul display.
+MED-21,Google Cast e multimedia,🔵,Avviare receiver grafico personalizzato,C,—,K21 / CastUiService,Manca prova di compatibilità con un receiver proprio.
+VIS-01,Display e interfaccia grafica,🟢,Leggere luminosità,A,get_device_status,C15 / Settings.System,Doppia lettura. Scala stock non lineare e valori asincroni possibili.
+VIS-02,Display e interfaccia grafica,🟢,Leggere modalità luminosità,A*,—,C14,Intero osservato. Correlazione con modalità reale da validare.
+VIS-03,Display e interfaccia grafica,🟡,Impostare luminosità tramite Android,B,—,Settings.System · Lzn.n 0x14a648,WRITE_SETTINGS dichiarato. Concessione canWrite da verificare.
+VIS-04,Display e interfaccia grafica,🟡,Attivare luminosità automatica,B,—,Settings.System · Lzn.m 0x14a5d4,Modalità distinta dal livello. Serve concessione e riscontro del sensore.
+VIS-05,Display e interfaccia grafica,🟢,Ripristinare quadrante originale,A*,UI,launch_quartz_action,Ritorno al launcher Google. Nessuna prova del ripristino di un design specifico.
+VIS-06,Display e interfaccia grafica,🟢,Inviare DisplayRequest native,A,interno,C5 → G12,Trasporto provato sulle richieste timed. Ogni altro ramo va valutato a parte.
+VIS-07,Display e interfaccia grafica,🟢,Ricevere DisplayEvent,A,interno,F9,Risposte correlate. Stabilità del ciclo di vita ancora aperta.
+VIS-08,Display e interfaccia grafica,🔵,Inviare ClientOp grafici,C,—,C13 · Lama,Esiste un percorso UI interno. Capacità grafica esterna generica ignota.
+VIS-09,Display e interfaccia grafica,🔵,Cambiare quadrante programmaticamente,C,—,ClockFaceManager 0x188e04,Selezione interna filtrata. Manca comando esterno confermato.
+VIS-10,Display e interfaccia grafica,🔵,Controllare modalità notturna stock,C,—,C20 / O10,Riguardano il riavvio. Nessun interruttore del tema identificato.
+VIS-11,Display e interfaccia grafica,🔵,Visualizzare schede personalizzate nel launcher Google,C,—,Nessun ingresso confermato,Una finestra Cast e una scheda del quadrante sono oggetti diversi.
+HW-01,Hardware Lenovo e accessori,🟡,Rilevare supporto Hard Tap,B,—,O18,Restituisce true costante. Verificare un gesto reale.
+HW-02,Hardware Lenovo e accessori,🟡,Registrare listener Hard Tap,B,—,O15,ITapEventListener.onTap. Da verificare la consegna.
+HW-03,Hardware Lenovo e accessori,🟡,Rimuovere listener Hard Tap,B,—,O16,Verificare che cessino le notifiche.
+HW-04,Hardware Lenovo e accessori,🟡,Rilevare connessione dock,B,—,H2,Listener onConnect / onDisconnect. Stato iniziale ignoto.
+HW-05,Hardware Lenovo e accessori,🟡,Accendere LED dock,B,—,H3,Conferma visiva con base collegata necessaria.
+HW-06,Hardware Lenovo e accessori,🟡,Spegnere LED dock,B,—,H4,Serve base collegata e luce inizialmente accesa.
+HW-07,Hardware Lenovo e accessori,🟡,Regolare luminosità LED dock,B,—,H5,Livelli salvati 1…10. La preferenza può cambiare anche senza base.
+HW-08,Hardware Lenovo e accessori,🟢*,Leggere stato LED dock,A*,—,H6,Solo 0 senza dock. Il valore false è ambiguo finché manca la conferma di connessione.
+HW-09,Hardware Lenovo e accessori,🟡,Ricevere eventi caricatore,B,—,H7,IChargerStatusListener.onChargeStart / onChargeStop. Distinti dal collegamento del dock.
+X01,Eventi OEM,aggiunta,Tasti volume,B,—,"O3 / O4 → onVolumeKeyEvent(int,int)",Nel DEX OEM esiste la chiamata al listener. Restano da interpretare i due interi.
+X02,Eventi OEM,aggiunta,Pressione lunga di volume +,B,—,O3 / O4 → onVolumeUpKeyLongPress(boolean),Callback separato osservato nel codice. Verificare il significato del booleano.
+X03,Eventi OEM,aggiunta,Variazioni del mute,B,—,O6 / O7 → onMicMuteStateChanged(int),Distinguere eventi OEM e lettura puntuale Android. Verificare il comportamento con il selettore fisico.
+X04,OEM,aggiunta,Prefisso del nome Cast,B,—,O1,Costante Lenovo Smart Clock2 con spazio finale. Il nome configurato può differire.
+X05,OEM,aggiunta,Suffisso SSID Cast,B,—,O2,Costante q003 della build.
+X06,OEM,aggiunta,Ultimo avvio silenzioso o al buio,B,—,O9 / O10,Due getter di stato storico. Nessuna deduzione sul tema attivo.
+X07,Assistant,aggiunta,Verifica compatibilità del client,B,—,G8,Esito booleano per la versione specificata.
+X08,Assistant,aggiunta,Notifica Assistant pronto,B,—,G9 → IAssistantReadyCallback.onReady,Può distinguere servizio collegato e motore pronto. Da osservare il momento di consegna.
+X09,Assistant,aggiunta,Segnalazione di un tocco,B,—,G4 touchTap,Ingresso verso Assistant. Tenere distinto dal sensore Lenovo O15.
+X10,Assistant,aggiunta,Cambiamenti hotword,B,—,F1,Evento separato dalla lettura G5. Verificare se segnala il ritorno automatico a ON.
+X11,Assistant,aggiunta,"Inizio e fine risposta, fine conversazione",B,—,F6 / F7 / F8,Tre notifiche distinte. La presenza dei metodi non dimostra l’invio in ogni sessione.
+X12,Assistant,aggiunta,Notifica di azione eseguita,B,—,F11,La semantica per i timer rimane aperta. Serve comunque la rilettura dell’evento.
+X13,Sveglie,aggiunta,Leggere impostazioni globali,B,—,T1 → Lbhd.7 → Lbhe,"Snooze e durata in Lbhf, suoneria predefinita in Lbgz. La 0.5.2 estrae solo gli eventi. Presenza effettiva da controllare."
+X14,Sveglie,aggiunta,Elenco delle suonerie iniziali,B,—,Lcgw 0x16b87c / Lbgx 0x10e9cc,"Sette voci UI iniziali con ID 0, 2, 3, 4, 5, 6, 7. Elenco statico, disponibilità da verificare."
+X15,Timer,aggiunta,"Durata, scadenza e residuo in marcia",A*,list_events,T1 → Lbhm.3 e .5,"Già parzialmente in list_events. Riscontro qualitativo 0.5.2, precisione da misurare."
+X16,Timer,aggiunta,Residuo in pausa,B,—,LA 0x5d12b4 / Lbhm.4,Nel modello interno il campo 4 rappresenta il residuo in ms. Da confermare la corrispondenza col messaggio display.
+X17,Timer,aggiunta,Configurazione del servizio,B,—,LA ConfigAlarmTimer 0x58982c,Registrazione RPC separata da UpdateAlarmSettings. Proprietà effettive e disponibilità ignote.
+X18,Cast,aggiunta,Leggere nome e capacità touch,B,—,K6 · DEVICE_NAME / TOUCH_ENABLED,Campi del Bundle. Validarne presenza e tipo.
+X19,Cast,aggiunta,Leggere stato player e causa di arresto,B,—,K7 · PLAYER_STATE / IDLE_REASON,"Separare PAUSED, BUFFERING, IDLE e UNKNOWN."
+X20,Cast,aggiunta,Leggere operazioni supportate,B,—,K7 · SUPPORTED_MEDIA_COMMANDS,Maschera dipendente dalla sessione. Un bit da solo non dà accesso a un comando.
+X21,Cast,aggiunta,Leggere tracce testo e stato sottotitoli,B,—,K7 · HAS_TEXT_TRACKS / IS_CAPTIONS_ENABLED,"Due booleani distinti, da confrontare con il contenuto."
+X22,Cast,aggiunta,Verificare versione del client,B,—,K20,Compatibilità del client distinta dalla stringa di versione K16.
+X23,Cast,aggiunta,Impostare ritardo multizona,B,—,K3,Parametro long. Nessuna equivalenza acquisita con le unità o la proprietà letta da O19.
+X24,Cast,aggiunta,Leggere nome Android dal receiver,B,—,ICastReceiverServiceImpl 0x303458,Consulta device_name e ripiega su Build.MODEL. Collegamento da Friday da provare.
+X25,Cast,aggiunta,Versione contratto receiver,B,—,ICastReceiverServiceImpl 0x303444,Costante intera 1. Distinta dalla versione Cast K16.
+X26,Cast UI,aggiunta,Registrazione e chiusura di una sessione host,B,—,ICastUiService.registerHost / ICastUiSession.unregister,AbstractCastUiService.onBind 0x3127c8 restituisce lo stub. Permesso CAST_MANAGER. Accettazione dell’host aperta.
+X27,Cast UI,aggiunta,Notifiche di apertura e chiusura finestre,B,—,ICastUiHost.onWindowOpened / onWindowClosed / onWindowEvent,Callback verso un host già ammesso. Nessuna prova per le schede Google.

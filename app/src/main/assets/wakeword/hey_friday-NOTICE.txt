@@ -1,0 +1,1 @@
+Hey Friday, NathanCu@community.home-assistant.io. Unmodified model from https://github.com/joshuaboniface/Custom_V2_MicroWakeWords/tree/ac1787caa0867065f857611849416c907344ab50/models/hey_friday (upstream JohnnyPrimus/Custom_V2_MicroWakeWords). Apache-2.0; see accompanying license and manifest. Encoded as base64 for repository transport.

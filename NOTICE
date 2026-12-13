@@ -1,0 +1,42 @@
+Friday Smart Clock — standalone voice assistant for Lenovo Smart Clock 2
+
+Derived from Helios, Copyright 2026 Mateusz Sych.
+Original project: https://github.com/SychPL/helios
+Friday migration source: https://github.com/tommaso82/helios-ai/tree/3f808ae8aaefe8b076a257c9584318855d2e7e45
+Apache License 2.0; original LICENSE retained without alteration.
+The inherited project NOTICE is preserved for historical attribution at:
+https://github.com/tommaso82/helios-ai/blob/3f808ae8aaefe8b076a257c9584318855d2e7e45/NOTICE
+It credits Mark Graham's Helios fork (translations and dashboard cards),
+Geist fonts and Material Design Icons; these components are not distributed
+in this standalone application.
+
+Home Assistant Android companion app — microWakeWord
+https://github.com/home-assistant/android
+Apache License 2.0; upstream pin bdf91410ee54bf3a2baf698af5c071c5cbac4ea2.
+The Java JNI interface keeps its upstream package. The C++ engine is built
+from the migrated, pinned engine sources, including the Friday diagnostic
+adaptations. Original upstream license and provenance are in
+app/src/main/assets/wakeword/ENGINE-LICENSE.md and provenance.json.
+
+Wake-word models:
+- Okay Nabu: Kevin Ahrendt (https://www.kevinahrendt.com/), microWakeWord
+  (https://github.com/kahrendt/microWakeWord), distributed through
+  https://github.com/esphome/micro-wake-word-models and Home Assistant Android.
+  Apache License 2.0; MODELS-LICENSE and provenance.json accompany the model.
+- Hey Jarvis: Kevin Ahrendt, ESPHome microWakeWord models, Apache License 2.0.
+  Unmodified trained model encoded in base64; hey_jarvis.json and
+  LICENSE-hey-jarvis.txt accompany it.
+- Hey Friday: NathanCu, JohnnyPrimus/Custom_V2_MicroWakeWords,
+  https://github.com/joshuaboniface/Custom_V2_MicroWakeWords/tree/ac1787caa0867065f857611849416c907344ab50/models/hey_friday
+  Apache License 2.0; unmodified model encoded in base64; see the original
+  attribution in hey_friday-NOTICE.txt, license and manifest.
+
+libfvad (WebRTC VAD):
+Copyright (c) 2011, The WebRTC project authors. All rights reserved.
+Copyright (c) 2016 Daniel Pirch.
+https://github.com/dpirch/libfvad — commit 99fd86bbb8093a8d0433db3da1d8959c1682adcc.
+BSD 3-Clause license, PATENTS and AUTHORS are distributed unchanged in
+app/src/main/assets/licenses/. See docs/WEBRTC-VAD-PROVENANCE.md.
+
+The CMake build retains the existing pinned open-source engine dependencies.
+No proprietary Google APKs, firmware, libraries or device dumps are included.

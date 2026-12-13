@@ -1,0 +1,139 @@
+name: Build Friday
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: friday-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore selected Android SDK packages
+        id: android-sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platforms/android-35
+            /usr/local/lib/android/sdk/build-tools/36.0.0
+            /usr/local/lib/android/sdk/licenses
+          key: android-sdk-v1-${{ runner.os }}-${{ runner.arch }}-api35-bt36.0.0
+      - name: Check Android SDK availability
+        id: android-sdk-check
+        run: |
+          if [ -f "$ANDROID_HOME/platforms/android-35/android.jar" ] && [ -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ] && [ -x "$ANDROID_HOME/build-tools/36.0.0/aapt" ] && [ -s "$ANDROID_HOME/licenses/android-sdk-license" ]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Android SDK
+        if: steps.android-sdk-check.outputs.ready != 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;36.0.0"
+      - name: Verify Android SDK packages
+        run: |
+          set -euo pipefail
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: Install pinned native toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006" "cmake;3.31.6"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          cache-cleanup: on-success
+      - name: Checkout and verify pinned WebRTC VAD
+        run: |
+          set -euxo pipefail
+          pin=99fd86bbb8093a8d0433db3da1d8959c1682adcc
+          fvad="$(mktemp -d "$RUNNER_TEMP/friday-fvad.XXXXXX")"
+          git -C "$fvad" init
+          git -C "$fvad" remote add origin https://github.com/dpirch/libfvad.git
+          git -C "$fvad" fetch --depth=1 origin "$pin"
+          git -C "$fvad" checkout --detach FETCH_HEAD
+          actual="$(git -C "$fvad" rev-parse HEAD)"
+          echo "libfvad checkout: $actual ($fvad)"
+          test "$actual" = "$pin"
+          test "$(git -C "$fvad" rev-parse --show-toplevel)" = "$fvad"
+          test -f "$fvad/src/fvad.c"
+          for name in LICENSE PATENTS AUTHORS; do
+            echo "Verifying libfvad $name"
+            cmp "$fvad/$name" "app/src/main/assets/licenses/libfvad-$name.txt"
+          done
+          echo "FRIDAY_FVAD_SOURCE_DIR=$fvad" >> "$GITHUB_ENV"
+      - name: Smoke test pinned WebRTC VAD on host
+        run: |
+          set -euxo pipefail
+          fvad="${FRIDAY_FVAD_SOURCE_DIR:?Pinned VAD checkout missing}"
+          cc -std=c11 -O2 -I "$fvad/include" -I "$fvad/src" \
+            "$fvad/src/fvad.c" "$fvad/src/signal_processing/"*.c "$fvad/src/vad/"*.c \
+            app/src/test/native/fvad_smoke.c -o "$RUNNER_TEMP/fvad-smoke"
+          "$RUNNER_TEMP/fvad-smoke"
+          echo "libfvad smoke test passed"
+      - name: Test and build debug APK
+        run: bash gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:assembleDebug
+      - name: Verify APK and create checksum
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/friday-0.6.0.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/friday-0.6.0.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/friday-0.6.0.apk | tee dist/apk-info.txt
+          grep -F "package: name='tom.friday'" dist/apk-info.txt
+          unzip -Z1 dist/friday-0.6.0.apk | grep -Fx 'lib/armeabi-v7a/libmicrowakeword.so'
+          unzip -Z1 dist/friday-0.6.0.apk | grep -Fx 'assets/wakeword/hey_friday.b64'
+          unzip -Z1 dist/friday-0.6.0.apk | grep -Fx 'assets/wakeword/okay_nabu.tflite'
+          unzip -p dist/friday-0.6.0.apk assets/wakeword/hey_jarvis.b64 | base64 -d > "$RUNNER_TEMP/hey_jarvis.tflite"
+          test "$(git hash-object "$RUNNER_TEMP/hey_jarvis.tflite")" = 0075302434cc72a460ced0b8f6c09c69214e5cf0
+          unzip -Z1 dist/friday-0.6.0.apk | grep -Fx 'assets/wakeword/LICENSE-hey-jarvis.txt'
+          unzip -p dist/friday-0.6.0.apk lib/armeabi-v7a/libmicrowakeword.so > "$RUNNER_TEMP/wake-engine.so"
+          readelf -h "$RUNNER_TEMP/wake-engine.so" | grep -E 'Machine:.*ARM'
+          grep -aFq 'nativeLastWindowMean' "$RUNNER_TEMP/wake-engine.so"
+          grep -aFq 'nativeLastIgnoreWindows' "$RUNNER_TEMP/wake-engine.so"
+          grep -aFq 'nativeResetChecked' "$RUNNER_TEMP/wake-engine.so"
+          grep -aFq 'nativeLastRaw' "$RUNNER_TEMP/wake-engine.so"
+          grep -aFq 'Java_tom_friday_WebRtcVad_nativeProcess' "$RUNNER_TEMP/wake-engine.so"
+          grep -aFq 'Java_tom_friday_WebRtcVad_nativeCreate' "$RUNNER_TEMP/wake-engine.so"
+          grep -aFq 'Java_tom_friday_WebRtcVad_nativeDestroy' "$RUNNER_TEMP/wake-engine.so"
+          grep -F "versionCode='1'" dist/apk-info.txt
+          grep -F "versionName='0.6.0-alpha'" dist/apk-info.txt
+          unzip -Z1 dist/friday-0.6.0.apk | grep -Fx 'assets/licenses/libfvad-LICENSE.txt'
+          for file in app/src/main/assets/wakeword/* app/src/main/assets/licenses/*; do
+            entry="${file#app/src/main/}"
+            unzip -p dist/friday-0.6.0.apk "$entry" | cmp - "$file"
+          done
+          (cd dist && sha256sum friday-0.6.0.apk > SHA256SUMS)
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: friday-0.6.0-arm32
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
