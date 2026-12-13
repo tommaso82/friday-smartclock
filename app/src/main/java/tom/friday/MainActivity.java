@@ -57,7 +57,7 @@ public final class MainActivity extends Activity {
         ns=effectPicker(l,"NS wake",FridayPrefs.wakeEffect(this,"ns"));
         agc=effectPicker(l,"AGC wake",FridayPrefs.wakeEffect(this,"agc"));
         TextView effectHelp=new TextView(this);effectHelp.setText("Automatico = nessuna modifica. ON/OFF sperimentale sul recorder wake, condiviso con Gemini in modalità persistente. Ferma prima di cambiare. Soglia bassa può causare false attivazioni.");l.addView(effectHelp);
-        webSearch=new CheckBox(this);webSearch.setText("Ricerca Google Web (meteo, notizie, dati aggiornati)");webSearch.setChecked(FridayPrefs.webSearch(this));l.addView(webSearch);
+        webSearch=new CheckBox(this);webSearch.setText("Ricerca Google Web (sperimentale; richiede supporto modello/piano)");webSearch.setChecked(FridayPrefs.webSearch(this));l.addView(webSearch);
         timed=new CheckBox(this);timed.setText("Sveglie e timer sperimentali (possibili crash UI Google)");timed.setChecked(FridayPrefs.timed(this));l.addView(timed);
         LinearLayout row=new LinearLayout(this);l.addView(row);
         button(row,"Avvia",v->start("start"));button(row,"Parla ora",v->start("talk"));button(row,"Ferma",v->{stopService(new Intent(this,FridayVoiceService.class));status.setText("Arresto richiesto");});

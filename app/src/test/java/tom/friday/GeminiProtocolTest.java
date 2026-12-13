@@ -57,4 +57,20 @@ public class GeminiProtocolTest {
         assertTrue(content.getBoolean("turnComplete"));assertFalse(content.has("groundingMetadata"));
         assertTrue(tail.snapshot(false,false,false,false,false,false,false).closingReply);
     }
+    @Test public void closeReasonDiagnosticsAreBoundedAndNeverEchoFreeText(){
+        String key="fixture-secret";
+        assertEquals("",GeminiProtocol.sanitizeCloseReason(null,key));
+        assertEquals("",GeminiProtocol.sanitizeCloseReason("\n\r\u0000",key));
+        assertEquals("Internal server error",GeminiProtocol.sanitizeCloseReason("Internal error encountered.",key));
+        assertEquals("Google Search setup error",GeminiProtocol.sanitizeCloseReason("Google\n Search not supported: "+key,key));
+        assertEquals("Authentication error",GeminiProtocol.sanitizeCloseReason("Invalid API key "+key,key));
+        assertEquals("[reason redacted]",GeminiProtocol.sanitizeCloseReason("Private conversation: fixture words "+key,key));
+        String longReason=String.join("",java.util.Collections.nCopies(300,"private "));
+        for(String reason:new String[]{longReason,"Quota exceeded: "+key+"\u00e0\nuser speech",key,"normal closure"}){
+            String clean=GeminiProtocol.sanitizeCloseReason(reason,key);
+            assertTrue(clean.length()<=120);
+            assertFalse(clean.contains(key));assertFalse(clean.contains("user speech"));assertFalse(clean.contains("private"));
+            for(int j=0;j<clean.length();j++)assertTrue(clean.charAt(j)>=32&&clean.charAt(j)<=126);
+        }
+    }
 }

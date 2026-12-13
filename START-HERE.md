@@ -4,9 +4,11 @@ Candidate versionCode 2, package tom.friday. Based on standalone 0.6.0 (b34fd8b)
 
 - D4 single mutation, up to three read-only D23 snapshots with delays 0/120/250 ms; ambiguous CREATE is terminal unknown. ADD/RESET retain conservative verification, reset recalculates time.
 - T3 stop reports firing_before/after, with one optional reread after 120 ms. State 3 exposed as firing. Verified means correlated stop request, not guaranteed silence if firing_after remains positive.
-- 22 local tools (6 base, 16 timed opt-in). Cast normal permission, on-demand bind, bounded Bundle parser, existing playback only; no launch or persistent callback. Queue next/previous mask 64/128 per latest vendor evidence, also accepts 16/32 per compatibility decision; supported_commands_raw exposed to tool response only. Cast runtime still to test.
-- Google Search tool enabled by default via preference, alongside local declarations; opt out in settings. Grounding metadata discarded before bounded queue. No raw search query or conversation logging. Actual availability depends on Gemini model/account/quota; no automatic reconnect or mutation retry added.
-- No changes to wake/VAD/PCM, conversation thresholds, dependencies or timed process structure. CI and physical tests remain distinct.
+- 22 local tools (6 base, 16 timed opt-in). Cast normal permission, on-demand bind, bounded Bundle parser, existing playback only; no launch or persistent callback. Queue next/previous mask 64/128 per latest vendor evidence, also accepts 16/32 per compatibility decision; supported_commands_raw exposed to tool response only. Owner reports live verified results for get_media_status, pause, resume and stop; next/previous/seek still require physical confirmation.
+- Google Search tool is now opt-in (default false). Owner reports close 1011 during setup with search enabled on gemini-3.1-flash-live-preview; disabling search connects successfully. Existing explicitly saved preferences are preserved. Grounding metadata discarded before bounded queue. No raw search query or conversation logging. Actual availability depends on Gemini model/account/quota; no automatic reconnect or mutation retry added.
+- Exclusive transient audio focus (USAGE_ASSISTANT, CONTENT_TYPE_SPEECH) replaces MAY_DUCK after Live setup, before capture. The owner observed radio playback preventing VAD end-of-speech until 26–30 s. Focus denial ends the session rather than continuing capture without exclusivity; acquired focus is released in finally even if socket cleanup fails. Physical retest required.
+- Close reason diagnostics are bounded ASCII categories, not free-form server text; redact credentials and discard arbitrary text to preserve privacy.
+- Owner reports D4 and stop_ringing verified live. No changes to wake/VAD/PCM, conversation thresholds, dependencies or timed process structure. CI and physical tests remain distinct.
 
 ## Previous checkpoint
 

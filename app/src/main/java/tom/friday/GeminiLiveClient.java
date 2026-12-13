@@ -2,6 +2,7 @@ package tom.friday;
 
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
@@ -96,7 +97,10 @@ final class GeminiLiveClient implements VoiceSession {
             }catch(Exception e){failure="Invalid server message";}
         }
         @Override public void onMessage(ByteBuffer data){onMessage(StandardCharsets.UTF_8.decode(data).toString());}
-        @Override public void onClose(int code,String reason,boolean remote){failure="WebSocket closed ("+code+")";}
+        @Override public void onClose(int code,String reason,boolean remote){
+            String clean=GeminiProtocol.sanitizeCloseReason(reason,key);
+            failure="WebSocket closed ("+code+")"+(clean.isEmpty()?"":": "+clean);
+        }
         @Override public void onError(Exception e){failure="WebSocket transport error ("+e.getClass().getSimpleName()+")";}
         void check() throws IOException{
             if(cancelled)throw new IOException("Cancelled");
@@ -121,6 +125,8 @@ final class GeminiLiveClient implements VoiceSession {
         boolean pendingDecision=false,isFollowUp=false;
         AudioManager manager=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
         AudioManager.OnAudioFocusChangeListener focus=change->{if(change<0)cancel();};
+        AudioFocusRequest focusRequest=null;
+        boolean focusAcquired=false;
         sessionDeadline=SystemClock.elapsedRealtime()+SESSION_MS;
         try{
             if(shared!=null)event("conversation_state","CONNECTING");
@@ -134,7 +140,13 @@ final class GeminiLiveClient implements VoiceSession {
             long setupDeadline=SystemClock.elapsedRealtime()+15000;
             while(!socket.next(setupDeadline).has("setupComplete")){}
             event("gemini_connected","model="+model+" voice="+voiceName+" web_search="+webSearch);
-            manager.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+            if(manager==null)throw new IOException("Audio focus unavailable");
+            focusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setOnAudioFocusChangeListener(focus).build();
+            focusAcquired=manager.requestAudioFocus(focusRequest)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            if(!focusAcquired)throw new IOException("Exclusive audio focus denied");
             for(int turn=0;turn<20&&!cancelled&&SystemClock.elapsedRealtime()<sessionDeadline;turn++){
                 if(turn>0&&stopFollowUp)break;
                 phase="capture";
@@ -172,10 +184,16 @@ final class GeminiLiveClient implements VoiceSession {
                 event("test_error","phase="+phase+" error="+detail);state("Gemini: "+detail);
             }
         }finally{
-            if(socket!=null){socket.transcript.clear();socket.close();}
-            if(manager!=null)manager.abandonAudioFocus(focus);
-            if(shared!=null)shared.endTurn(sharedToken);
-            event("ready",shared==null?"microphone_off":"capture_persistent");
+            try{
+                if(socket!=null){socket.transcript.clear();socket.close();}
+            }finally{
+                try{
+                    if(focusAcquired)manager.abandonAudioFocusRequest(focusRequest);
+                }finally{
+                    if(shared!=null)shared.endTurn(sharedToken);
+                    event("ready",shared==null?"microphone_off":"capture_persistent");
+                }
+            }
         }
     }
     private static boolean response(JSONObject m){

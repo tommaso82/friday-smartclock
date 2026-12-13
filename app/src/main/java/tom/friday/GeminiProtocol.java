@@ -78,6 +78,44 @@ final class GeminiProtocol {
                 message.has("toolCall")||message.has("goAway")||
                 message.has("voiceActivity")||message.has("setupComplete");
     }
+    /**
+     * Close reasons are untrusted server text and may echo user data. Never copy free text
+     * to logs: redact the credential, remove non-printable/non-ASCII characters, then
+     * emit only a fixed diagnostic category (at most 120 ASCII characters).
+     */
+    static String sanitizeCloseReason(String reason,String key){
+        if(reason==null||reason.isEmpty())return "";
+        String raw=key!=null&&!key.isEmpty()?reason.replace(key,"[redacted]"):reason;
+        StringBuilder ascii=new StringBuilder(Math.min(raw.length(),120));
+        for(int i=0;i<raw.length()&&ascii.length()<120;i++){
+            char c=raw.charAt(i);
+            if(c>=32&&c<=126)ascii.append(c);
+        }
+        String text=ascii.toString().trim().toLowerCase(java.util.Locale.ROOT);
+        if(text.isEmpty())return "";
+        String diagnostic;
+        if(text.contains("api key")||text.contains("unauthenticated")||text.contains("authentication"))
+            diagnostic="Authentication error";
+        else if(text.contains("permission denied")||text.contains("permission_denied")||text.contains("not authorized"))
+            diagnostic="Permission denied";
+        else if(text.contains("quota")||text.contains("resource_exhausted")||text.contains("rate limit"))
+            diagnostic="Quota or rate limit";
+        else if(text.contains("google search")||text.contains("googlesearch")||text.contains("google_search"))
+            diagnostic="Google Search setup error";
+        else if(text.contains("not supported")||text.contains("unsupported"))
+            diagnostic="Unsupported configuration";
+        else if(text.contains("invalid argument")||text.contains("invalid_argument")||text.contains("invalid request"))
+            diagnostic="Invalid request";
+        else if(text.contains("internal error")||text.contains("internal server error"))
+            diagnostic="Internal server error";
+        else if(text.contains("service unavailable")||text.contains("temporarily unavailable"))
+            diagnostic="Service unavailable";
+        else if(text.contains("timeout")||text.contains("deadline exceeded"))
+            diagnostic="Timeout";
+        else if(text.equals("normal closure"))diagnostic="Normal closure";
+        else diagnostic="[reason redacted]";
+        return key!=null&&!key.isEmpty()&&diagnostic.contains(key)?"":diagnostic;
+    }
     static JSONObject activityStart() throws JSONException {
         return new JSONObject().put("realtimeInput",new JSONObject().put("activityStart",new JSONObject()));
     }
