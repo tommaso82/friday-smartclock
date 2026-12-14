@@ -458,12 +458,9 @@ final class LanMediaServer {
                 return YouTubeLauncher.openSearch(context,(String)query,(Boolean)instant);
             }
             case "clock":return YouTubeLauncher.openGoogleClock(context);
-            case "pause":return player.pauseExternal();
-            case "resume":return player.resumeExternal();
-            case "stop":return player.stopExternal();
-            case "seek":
-                double sec=CastMedia.position(args,"seek");
-                return sec<=Long.MAX_VALUE/1000.0&&player.seekMs(Math.round(sec*1000));
+            case "pause":case "resume":case "stop":case "seek":case "next":case "previous":
+            case "fast_forward":case "rewind":case "close":
+                return "verified".equals(DeviceTools.controlMedia(context,args,0,false).optString("status"));
             case "volume":return setVolume(DeviceTools.intArg(args,"percent",0,100));
             default:throw new HttpError(400);
         }
@@ -560,8 +557,8 @@ final class LanMediaServer {
         +"<title>Friday Smart Clock</title><style>body{background:#0a0c10;color:#e5edf5;font:16px system-ui;margin:16px}main{max-width:560px;margin:auto}input,button{box-sizing:border-box;padding:12px;border:1px solid #394658;border-radius:8px;background:#17212c;color:inherit;font:inherit;margin:5px 0}input:not([type=range]){width:100%}button{margin-right:4px}small{color:#a5b6c8}#state{min-height:44px;overflow-wrap:anywhere}</style>"
         +"<main><h1>Friday · Web LAN</h1><label>PIN<input id='pin' type='password' maxlength='12' autocomplete='off'></label><button id='connect'>Connetti</button>"
         +"<p id='state' role='status'>Inserisci il PIN.</p><label>URL media<input id='url' type='url' maxlength='1024' placeholder='HTTP LAN, HTTPS o link YouTube'></label><label>Titolo facoltativo<input id='title' maxlength='256'></label>"
-        +"<button id='play'>Play</button><label>Ricerca YouTube<input id='yt' maxlength='200'></label><button id='ytplay'>Play YT</button><button id='ytsearch'>Cerca YT</button><p><button data-a='pause'>Pausa</button><button data-a='resume'>Riprendi</button><button data-a='stop'>Stop</button><button data-a='clock'>Orologio</button>"
-        +"<button data-d='-15'>-15s</button><button data-d='15'>+15s</button></p><label>Volume <input type='range' id='vol' min='0' max='100' value='0'></label>"
+        +"<button id='play'>Play</button><label>Ricerca YouTube<input id='yt' maxlength='200'></label><button id='ytplay'>Play YT</button><button id='ytsearch'>Cerca YT</button><p><button data-a='pause'>Pausa</button><button data-a='resume'>Riprendi</button><button data-a='stop'>Stop</button><button data-a='close'>Chiudi</button><button data-a='clock'>Orologio</button>"
+        +"<button data-a='previous'>Prec.</button><button data-a='next'>Succ.</button><button data-a='rewind'>Indietro</button><button data-a='fast_forward'>Avanti</button></p><label>Volume <input type='range' id='vol' min='0' max='100' value='0'></label>"
         +"<p><small>Solo rete fidata. Il PIN e gli URL viaggiano in HTTP locale.</small></p></main>"
         +"<script>const q=id=>document.getElementById(id);let snap=null,busy=false,pin=sessionStorage.getItem('fridayPin')||'';q('pin').value=pin;"
         +"async function api(path,data){let r=await fetch('/api/'+path,{method:data?'POST':'GET',headers:{'X-Friday-Pin':pin,...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});if(!r.ok)throw Error(r.status===401?'PIN non valido':'Operazione non riuscita');return r.json()}"

@@ -1,3 +1,13 @@
+# Friday standalone — 0.7.4-alpha (partial candidate)
+
+VersionCode 11, package tom.friday, release/0.7.4, exact base 306ec3c171816573650b5e0e84367c6b20547f76 (green CI). The received task text ends during the Web LAN control list; Windows DLNA header fix and codebase optimization details were not received. This commit covers the visible external-media requirements only.
+
+- MediaKeyControl sends Android media key DOWN/UP pairs without NotificationListener, new permission or isMusicActive gating. Stop/close sends STOP then PAUSE; close, or stop after a YouTube handoff/with clock preference, requests stock clock. After pause/resume/stop/close, report global music_active_after after 250 ms; this is not app-specific verification. Verified means dispatch returned without exception, not that playback or decoder release was confirmed.
+- Unified control_media and Web LAN controls: local player first, Cast with a detected active session second (same binding for probe and action), then Android media button dispatch. No fallback after an attempted Cast mutation. Relative internal/Cast seek +/-15 s bounded to duration where known, exact external seek rejected. Local/ Cast close stops and requests clock. Cast auto-resume suppression includes close. No capture, wake, FIR, VAD or audio focus changes. Tool count remains 24.
+- Web controls add previous/next/rewind/fast-forward/close with existing PIN/Host/Origin checks. SOAP, GENA, discovery, network security and radio catalog unchanged. No new dependencies/permissions or C++/NDK changes. Tests cover mappings, relative position and action declarations. Physical SmartTube session targeting and close/decoder behavior must be retested.
+
+## Previous checkpoint
+
 # Friday standalone — 0.7.3-alpha
 
 Candidate versionCode 10, package tom.friday, release/0.7.3, exact base ec1f6f80a27faa15e2a9258d3036af70d74f028d (green CI).

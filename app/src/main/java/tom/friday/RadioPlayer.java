@@ -319,22 +319,31 @@ final class RadioPlayer {
         if("friday_radio".equals(s.source))out.put("station_name",s.title);
         return out;
     }
-    synchronized JSONObject control(JSONObject args,long token)throws Exception{
+    synchronized JSONObject control(Context ctx,JSONObject args,long token,boolean voice)throws Exception{
         String action=CastMedia.action(args);
-        if(!enabled||state==State.IDLE||token==0||token!=voiceToken)return DeviceTools.outcome("rejected","Player non attivo");
+        if(!enabled||state==State.IDLE||(voice&&(token==0||token!=voiceToken)))return DeviceTools.outcome("rejected","Player non attivo");
         String source=media.source;
-        boolean ok;
+        boolean ok,clock=false;
         switch(action){
+            case "close":ok=stopExternal();clock=YouTubeLauncher.openGoogleClock(ctx);break;
             case "stop":ok=stopExternal();break;
             case "pause":ok=pauseExternal();break;
             case "resume":ok=resumeExternal();break;
+            case "fast_forward":case "rewind":{
+                Snapshot s=snapshot();
+                if(s.isLive||s.durationMs<=0)return DeviceTools.outcome("rejected","Comando non supportato sulla radio in diretta o senza durata");
+                long target=Math.max(0,Math.min(s.durationMs,s.positionMs+("fast_forward".equals(action)?15000:-15000)));
+                ok=seekMs(target);break;
+            }
             case "seek":
                 if(snapshot().isLive)return DeviceTools.outcome("rejected","Comando non supportato sulla radio in diretta");
                 double position=CastMedia.position(args,action);
                 ok=position<=Long.MAX_VALUE/1000.0&&seekMs(Math.round(position*1000));break;
             default:return DeviceTools.outcome("rejected","Comando non supportato");
         }
-        return DeviceTools.outcome(ok?"verified":"rejected",ok?("resume".equals(action)?"Ripresa richiesta dopo la risposta":"Comando media accettato"):"Comando non supportato nello stato corrente")
+        JSONObject out=DeviceTools.outcome(ok?"verified":"rejected",ok?("resume".equals(action)&&voice?"Ripresa richiesta dopo la risposta":"Comando media accettato"):"Comando non supportato nello stato corrente")
                 .put("source",source);
+        if("close".equals(action))out.put("clock_requested",clock);
+        return out;
     }
 }

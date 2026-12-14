@@ -2,7 +2,7 @@
 
 Friday is an independent Italian-language voice assistant for the **Lenovo Smart Clock 2** (CD-24502F, MT8167, Android 10, ARMv7, 1 GB RAM). It preserves the stock clock and uses Gemini Live to understand requests, local wake-word detection and supported device interfaces to execute them. It is an experimental sideloaded application, not an official Google or Lenovo product.
 
-**0.7.3-alpha · tom.friday · versionCode 10**
+**0.7.4-alpha · tom.friday · versionCode 11**
 
 - Local Hey Friday, Okay Nabu and Hey Jarvis wake words; persistent shared microphone and WebRTC VAD, symmetric 181-tap Kaiser FIR and improved scheduling tolerance.
 - Gemini Live audio, exclusive transient audio focus before connection, immediate persistent-mode cue and parallel Cast suspension, echo guards and natural conversation with bounded, configurable follow-ups (Essential, Natural, Continuous and optional wait/cap overrides) and no transcript/PCM logging. The persistent PCM queue allows up to 400 frames / 4 s.
@@ -27,6 +27,8 @@ LAN media accepts HTTPS public/private and HTTP only to literal RFC1918 addresse
 Friday can launch an installed SmartTube (beta/stable/legacy) or NewPipe app, not extract or decode YouTube streams itself. Use voice requests to play or search YouTube, or paste a valid HTTPS YouTube link into the PIN-protected Web LAN panel. Play YT requests instant play; Cerca YT opens results. Orologio returns to the Google clock. The previous internal player and Cast are stopped after a compatible activity resolves. Android may restrict background activity launches; the existing optional overlay permission may be needed. An accepted launch is not verification of actual playback, and instant play / finish_on_ended depend on the target app/version (particularly NewPipe).
 
 Normal starts arm sticky service recovery after process kills. Explicit Ferma disarms recovery. Enable **Avvia automaticamente all'accensione** and press Avvia to opt into starting Friday after BOOT_COMPLETED, only with an armed service and configured key. Both flags default off before first normal start. Android force-stop, permission restrictions and repeated LMKD pressure can still prevent recovery. No automatic wake trial.
+
+External media controls: voice and the PIN-protected Web LAN panel route to Friday's internal player first, then an active Cast session, then Android's media-button session. Pause/resume/stop/close, next/previous, fast-forward and rewind can be sent to compatible external apps, including SmartTube, without notification access. Exact seek is unavailable for external apps; internal and Cast relative seek uses 15 seconds where supported. Close sends stop/pause and requests the Google clock for external playback. Android media-key delivery does not prove which app handled it, playback stopped, or decoder resources were released. The current handoff flag records whether YouTube was launched during this process, not whether it is still active.
 
 ## Install
 

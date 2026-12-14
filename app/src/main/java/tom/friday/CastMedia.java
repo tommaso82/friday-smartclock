@@ -134,7 +134,7 @@ final class CastMedia {
         Object v=a.opt("action");
         if(!(v instanceof String))throw new IllegalArgumentException("action");
         switch((String)v){
-            case "pause":case "resume":case "stop":case "next":case "previous":case "seek":return (String)v;
+            case "pause":case "resume":case "stop":case "next":case "previous":case "seek":case "fast_forward":case "rewind":case "close":return (String)v;
             default:throw new IllegalArgumentException("action");
         }
     }
@@ -158,11 +158,30 @@ final class CastMedia {
             default:return false;
         }
     }
+    static double relativePosition(double current,Double duration,String action){
+        double target=Math.max(0,current+("fast_forward".equals(action)?15:-15));
+        return duration!=null&&duration>0?Math.min(duration,target):target;
+    }
     static JSONObject control(Context ctx,JSONObject args)throws Exception{
-        String action=action(args);double position=position(args,action);
-        try(NativeBinding b=NativeBinding.cast(ctx)){
-            Status before=status(b);
-            if(!before.active())return DeviceTools.outcome("rejected","Nessuna riproduzione o app Cast attiva");
+        JSONObject result=controlIfActive(ctx,args);
+        return result==null?DeviceTools.outcome("rejected","Nessuna riproduzione o app Cast attiva"):result;
+    }
+    // null means no active Cast target was found before any mutation.
+    static JSONObject controlIfActive(Context ctx,JSONObject args)throws Exception{
+        String requested=action(args);
+        double absolute=position(args,requested);
+        NativeBinding connection;
+        try{connection=NativeBinding.cast(ctx);}
+        catch(Exception e){if(Thread.currentThread().isInterrupted()||e instanceof InterruptedException)throw e;return null;}
+        try(NativeBinding b=connection){
+            Status before;
+            try{before=status(b);}catch(Exception e){if(Thread.currentThread().isInterrupted()||e instanceof InterruptedException)throw e;return null;}
+            if(!before.active())return null;
+            boolean relative="fast_forward".equals(requested)||"rewind".equals(requested);
+            if(relative&&(before.currentTime==null||!before.supports(CastParcel.SEEK)))
+                return DeviceTools.outcome("rejected","Posizione o seek Cast non disponibile");
+            String action=relative?"seek":"close".equals(requested)?"stop":requested;
+            final double position=relative?relativePosition(before.currentTime,before.duration,requested):absolute;
             if("seek".equals(action)&&before.duration!=null&&before.duration>0&&position>before.duration)
                 return DeviceTools.outcome("rejected","Posizione oltre la durata");
             int bit="seek".equals(action)?CastParcel.SEEK:"next".equals(action)?CastParcel.NEXT:
@@ -178,13 +197,16 @@ final class CastMedia {
                 case "seek":accepted=b.bool(NativeBinding.CAST,14,p->p.writeDouble(position));break;
                 default:throw new IllegalArgumentException("action");
             }
+            boolean clock="close".equals(requested)&&YouTubeLauncher.openGoogleClock(ctx);
             SystemClock.sleep(250);
             Status after=status(b);
             boolean changed=observed(action,position,before,after);
-            return DeviceTools.outcome(accepted||changed?"verified":"unknown",
+            JSONObject out=DeviceTools.outcome(accepted||changed?"verified":"unknown",
                     changed?"Cambiamento media osservato":accepted?"Comando media accettato; effetto non confermato nello snapshot":"Comando media non verificato; non ripetere")
-                    .put("action",action).put("accepted",accepted).put("player_state_before",before.playerState)
+                    .put("action",requested).put("accepted",accepted).put("player_state_before",before.playerState)
                     .put("player_state_after",after.playerState).put("app_name_after",nullable(after.appName));
+            if("close".equals(requested))out.put("clock_requested",clock);
+            return out;
         }
     }
 }

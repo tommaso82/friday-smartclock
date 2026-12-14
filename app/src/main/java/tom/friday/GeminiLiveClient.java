@@ -594,7 +594,7 @@ final class GeminiLiveClient implements VoiceSession {
                 event("native_tool_start",safeName);
                 JSONObject args=f.optJSONObject("args");
                 if("play_radio".equals(name)||("control_media".equals(name)&&args!=null&&
-                        ("pause".equals(args.optString("action"))||"stop".equals(args.optString("action")))))castAutoPaused=false;
+                        ("pause".equals(args.optString("action"))||"stop".equals(args.optString("action"))||"close".equals(args.optString("action")))))castAutoPaused=false;
                 JSONObject result=tools.execute(name,args,radioVoiceToken);
                 cached=new JSONObject().put("id",id).put("name",name).put("response",result);completedTools.put(id,cached);
                 String resultStatus=result.optString("status","unknown");
