@@ -460,17 +460,17 @@ final class DlnaProtocol {
         if(!u.getRawAuthority().equals(host+(u.getPort()<0?"":":"+u.getPort())))throw new IllegalArgumentException("callback");
         byte[] bytes=new byte[4];int start=0;
         for(int i=0;i<4;i++){
-            int end=host.indexOf('.',start);
-            if(i==3){if(end>=0)throw new IllegalArgumentException("callback");end=host.length();}
-            int len=end-start;
+            int octetEnd=host.indexOf('.',start);
+            if(i==3){if(octetEnd>=0)throw new IllegalArgumentException("callback");octetEnd=host.length();}
+            int len=octetEnd-start;
             if(len<1||len>3||len>1&&host.charAt(start)=='0')throw new IllegalArgumentException("callback");
             int n=0;
-            for(int j=start;j<end;j++){
+            for(int j=start;j<octetEnd;j++){
                 char ch=host.charAt(j);if(ch<'0'||ch>'9')throw new IllegalArgumentException("callback");
                 n=n*10+ch-'0';
             }
             if(n>255)throw new IllegalArgumentException("callback");
-            bytes[i]=(byte)n;start=end+1;
+            bytes[i]=(byte)n;start=octetEnd+1;
         }
         InetAddress ip=InetAddress.getByAddress(bytes);
         if(!LanMediaUrl.privateV4(ip))throw new IllegalArgumentException("callback");
