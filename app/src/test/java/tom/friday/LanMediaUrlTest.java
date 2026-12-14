@@ -43,23 +43,65 @@ public class LanMediaUrlTest {
             assertFalse(LanMediaUrl.allowedPeer(InetAddress.getByName(host)));
     }
 
+    // JVM-only loopback fixture using the same java.net API available to the
+    // Android Gradle unit-test compiler (no dependency on jdk.httpserver).
+    private static final class Exchange {
+        final String method;
+        final URI uri;
+        final java.util.Map<String,String> headers=new java.util.LinkedHashMap<>();
+        Exchange(String method,URI uri){this.method=method;this.uri=uri;}
+        String getRequestMethod(){return method;}
+        URI getRequestURI(){return uri;}
+        java.util.Map<String,String> getResponseHeaders(){return headers;}
+    }
     private static final class ProbeServer implements AutoCloseable {
-        final com.sun.net.httpserver.HttpServer server;
+        final ServerSocket server;
+        final Thread worker;
+        volatile Throwable failure;
         final java.util.List<String> requests=java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         final java.util.List<String> agents=java.util.Collections.synchronizedList(new java.util.ArrayList<>());
-        ProbeServer(java.util.function.ToIntFunction<com.sun.net.httpserver.HttpExchange> status)throws Exception{
-            server=com.sun.net.httpserver.HttpServer.create(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),0),0);
-            server.createContext("/",exchange->{
+        ProbeServer(java.util.function.ToIntFunction<Exchange> status)throws Exception{
+            server=new ServerSocket(0,8,InetAddress.getByAddress(new byte[]{127,0,0,1}));
+            worker=new Thread(()->{
                 try{
-                    requests.add(exchange.getRequestMethod()+" "+exchange.getRequestURI().getPath());
-                    agents.add(exchange.getRequestHeaders().getFirst("User-Agent"));
-                    exchange.sendResponseHeaders(status.applyAsInt(exchange),-1);
-                }finally{exchange.close();}
-            });
-            server.start();
+                    while(!server.isClosed()){
+                        try(Socket socket=server.accept()){
+                            socket.setSoTimeout(2000);
+                            java.io.BufferedReader in=new java.io.BufferedReader(new java.io.InputStreamReader(
+                                    socket.getInputStream(),java.nio.charset.StandardCharsets.US_ASCII));
+                            String line=in.readLine();
+                            if(line==null)continue;
+                            String[] parts=line.split(" ",3);
+                            if(parts.length!=3)throw new java.io.IOException("test request line");
+                            Exchange x=new Exchange(parts[0],URI.create(parts[1]));
+                            String agent=null;
+                            for(int i=0;;i++){
+                                line=in.readLine();
+                                if(line==null||i>=64)throw new java.io.IOException("test request headers");
+                                if(line.isEmpty())break;
+                                if(line.regionMatches(true,0,"User-Agent:",0,11))agent=line.substring(11).trim();
+                            }
+                            requests.add(x.method+" "+x.uri.getPath());agents.add(agent);
+                            int code=status.applyAsInt(x);
+                            StringBuilder response=new StringBuilder("HTTP/1.1 ").append(code)
+                                    .append(code==200?" OK":" Test").append("\r\nContent-Length: 0\r\nConnection: close\r\n");
+                            for(java.util.Map.Entry<String,String> h:x.headers.entrySet())
+                                response.append(h.getKey()).append(": ").append(h.getValue()).append("\r\n");
+                            response.append("\r\n");
+                            socket.getOutputStream().write(response.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                            socket.getOutputStream().flush();
+                        }
+                    }
+                }catch(Throwable e){if(!server.isClosed())failure=e;}
+            },"lan-media-url-test");
+            worker.setDaemon(true);worker.start();
         }
-        String url(String path){return "http://127.0.0.1:"+server.getAddress().getPort()+path;}
-        public void close(){server.stop(0);}
+        String url(String path){return "http://127.0.0.1:"+server.getLocalPort()+path;}
+        public void close()throws Exception{
+            server.close();worker.join(3000);
+            assertFalse("test server did not stop",worker.isAlive());
+            if(failure!=null)throw new AssertionError("test server failed",failure);
+        }
         void methods(String... expected){assertEquals(java.util.Arrays.asList(expected),requests);}
     }
     @Test public void headSuccessDoesNotOpenGet()throws Exception{
@@ -91,7 +133,7 @@ public class LanMediaUrlTest {
     @Test public void redirectsAreRevalidatedAndBounded()throws Exception{
         for(int code:new int[]{301,302,303,307,308}){
             try(ProbeServer s=new ProbeServer(x->{
-                if("/first".equals(x.getRequestURI().getPath())){x.getResponseHeaders().set("Location","/target");return code;}
+                if("/first".equals(x.getRequestURI().getPath())){x.getResponseHeaders().put("Location","/target");return code;}
                 return 200;
             })){
                 java.util.List<String> checks=new java.util.ArrayList<>();
@@ -109,14 +151,14 @@ public class LanMediaUrlTest {
         try(ProbeServer s=new ProbeServer(x->{
             int n=Integer.parseInt(x.getRequestURI().getPath().substring(1));
             if(n==3)return 200;
-            x.getResponseHeaders().set("Location","/"+(n+1));return 302;
+            x.getResponseHeaders().put("Location","/"+(n+1));return 302;
         })){
             assertEquals(s.url("/3"),LanMediaUrl.resolve(s.url("/0"),URI::create));
             s.methods("HEAD /0","HEAD /1","HEAD /2","HEAD /3");
         }
         try(ProbeServer s=new ProbeServer(x->{
             int n=Integer.parseInt(x.getRequestURI().getPath().substring(1));
-            x.getResponseHeaders().set("Location","/"+(n+1));return 302;
+            x.getResponseHeaders().put("Location","/"+(n+1));return 302;
         })){
             assertThrows(java.io.IOException.class,()->LanMediaUrl.resolve(s.url("/0"),URI::create));
             s.methods("HEAD /0","HEAD /1","HEAD /2","HEAD /3");
@@ -126,7 +168,7 @@ public class LanMediaUrlTest {
         try(ProbeServer s=new ProbeServer(x->{
             if("/target".equals(x.getRequestURI().getPath()))return 200;
             if("HEAD".equals(x.getRequestMethod()))return 405;
-            x.getResponseHeaders().set("Location","/target");return 302;
+            x.getResponseHeaders().put("Location","/target");return 302;
         })){
             java.util.List<String> checks=new java.util.ArrayList<>();
             assertEquals(s.url("/target"),LanMediaUrl.resolve(s.url("/first"),u->{checks.add(u);return URI.create(u);}));
