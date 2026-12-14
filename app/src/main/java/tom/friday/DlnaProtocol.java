@@ -15,12 +15,8 @@ final class DlnaProtocol {
     static final String RC="urn:schemas-upnp-org:service:RenderingControl:1";
     static final String CM="urn:schemas-upnp-org:service:ConnectionManager:1";
     static final String SOAP="http://schemas.xmlsoap.org/soap/envelope/";
-    static final String SERVER="Android/10 UPnP/1.0 Friday/0.7.2";
-    static final String SINK="http-get:*:video/mp4:*,http-get:*:video/x-matroska:*,http-get:*:video/webm:*,http-get:*:video/mpeg:*,http-get:*:video/3gpp:*,http-get:*:application/vnd.apple.mpegurl:*,http-get:*:audio/mpeg:*,http-get:*:audio/mp4:*,http-get:*:audio/aac:*,http-get:*:audio/x-m4a:*,http-get:*:audio/flac:*,http-get:*:audio/ogg:*,http-get:*:audio/wav:*,http-get:*:audio/L16:*,http-get:*:video/x-ms-wmv:*,http-get:*:video/x-ms-asf:*,http-get:*:video/mp2ts:*,http-get:*:audio/x-ms-wma:*,http-get:*:audio/x-wav:*"
-            +",http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_MP_SD_AAC_MULT5;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
-            +",http-get:*:video/mpeg:DLNA.ORG_PN=MPEG_PS_PAL;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
-            +",http-get:*:audio/mpeg:DLNA.ORG_PN=MP3;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
-            +",http-get:*:audio/L16:DLNA.ORG_PN=LPCM;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+    static final String SERVER="Android/10 UPnP/1.0 Friday/0.7.5";
+    static final String SINK="http-get:*:video/mp4:*,http-get:*:video/x-matroska:*,http-get:*:video/webm:*,http-get:*:video/3gpp:*,http-get:*:video/mp2ts:*,http-get:*:application/vnd.apple.mpegurl:*,http-get:*:audio/mpeg:*,http-get:*:audio/mp4:*,http-get:*:audio/aac:*,http-get:*:audio/x-m4a:*,http-get:*:audio/flac:*,http-get:*:audio/ogg:*,http-get:*:audio/wav:*,http-get:*:audio/x-wav:*";
     private static final String XML="<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
     private static final Pattern SSDP_LINES=Pattern.compile("\\r?\\n");
     // ASCII-only decimal validation, with explicit length bounds.
@@ -51,7 +47,7 @@ final class DlnaProtocol {
                 +(baseUrl==null||baseUrl.isEmpty()?"":"<URLBase>"+escape(baseUrl)+"</URLBase>")
                 +"<device><deviceType>"+DEVICE+"</deviceType><friendlyName>Friday Smart Clock</friendlyName>"
                 +"<dlna:X_DLNADOC xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\">DMR-1.50</dlna:X_DLNADOC><dlna:X_DLNACAP xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\"/><pnpx:X_compatibleId>MS_DigitalMediaDeviceClass_DMR_V001</pnpx:X_compatibleId><df:X_deviceCategory>Multimedia.DMR</df:X_deviceCategory>"
-                +"<manufacturer>Friday</manufacturer><modelDescription>Friday Smart Clock Media Renderer</modelDescription><modelName>Friday Smart Clock</modelName><modelNumber>0.7.2</modelNumber><serialNumber>"+serial(udn)+"</serialNumber><UDN>"+escape(udn)+"</UDN>"
+                +"<manufacturer>Friday</manufacturer><modelDescription>Friday Smart Clock Media Renderer</modelDescription><modelName>Friday Smart Clock</modelName><modelNumber>0.7.5</modelNumber><serialNumber>"+serial(udn)+"</serialNumber><UDN>"+escape(udn)+"</UDN>"
                 +"<serviceList>"+service(AV,"AVTransport","avtransport")+service(RC,"RenderingControl","rendering")
                 +service(CM,"ConnectionManager","connection")+"</serviceList><presentationURL>/</presentationURL></device></root>";
     }

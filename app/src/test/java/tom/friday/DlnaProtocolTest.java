@@ -154,17 +154,17 @@ public class DlnaProtocolTest {
     @Test public void windowsDescriptionAndEventedScpd(){
         String desc=DlnaProtocol.description(UDN);
         for(String token:new String[]{"DMR-1.50","MS_DigitalMediaDeviceClass_DMR_V001","Multimedia.DMR",
-                "xmlns:dlna=","xmlns:pnpx=","xmlns:df=","Friday Smart Clock Media Renderer","<serialNumber>00000000000040008000000000000001</serialNumber>","<modelNumber>0.7.2</modelNumber>"})
+                "xmlns:dlna=","xmlns:pnpx=","xmlns:df=","Friday Smart Clock Media Renderer","<serialNumber>00000000000040008000000000000001</serialNumber>","<modelNumber>0.7.5</modelNumber>"})
             assertTrue(token,desc.contains(token));
         String av=DlnaProtocol.scpd(DlnaProtocol.AV),rc=DlnaProtocol.scpd(DlnaProtocol.RC),cm=DlnaProtocol.scpd(DlnaProtocol.CM);
         for(String action:new String[]{"GetCurrentTransportActions","GetTransportSettings"})assertTrue(av.contains("<name>"+action+"</name>"));
         for(String action:new String[]{"GetCurrentConnectionIDs","GetCurrentConnectionInfo"})assertTrue(cm.contains("<name>"+action+"</name>"));
         String last="<stateVariable sendEvents=\"yes\"><name>LastChange</name><dataType>string</dataType></stateVariable>";
         assertTrue(av.contains(last));assertTrue(rc.contains(last));
-        for(String mime:new String[]{"video/mpeg","video/3gpp","audio/x-m4a","audio/L16"})assertTrue(DlnaProtocol.SINK.contains(mime));
+        for(String mime:new String[]{"video/mp2ts","video/3gpp","audio/x-m4a","audio/x-wav"})assertTrue(DlnaProtocol.SINK.contains(mime));
         assertEquals("Play,Stop,Pause,Seek",DlnaProtocol.actions(true));assertEquals("Play,Stop",DlnaProtocol.actions(false));
         String reply=DlnaProtocol.searchReply(UDN,DlnaProtocol.DEVICE,"http://192.168.1.20:8200/description.xml");
-        assertTrue(reply.contains("SERVER: Android/10 UPnP/1.0 Friday/0.7.2\r\n"));assertTrue(reply.contains("CONTENT-LENGTH: 0\r\n"));
+        assertTrue(reply.contains("SERVER: Android/10 UPnP/1.0 Friday/0.7.5\r\n"));assertTrue(reply.contains("CONTENT-LENGTH: 0\r\n"));
         assertTrue(reply.matches("(?s).*DATE: [A-Z][a-z]{2}, [0-9]{2} [A-Z][a-z]{2} [0-9]{4} [0-9:]{8} GMT\r\n.*"));
     }
     @Test public void bodylessMethods(){
@@ -265,15 +265,15 @@ public class DlnaProtocolTest {
         assertTrue(rc.contains("<name>CurrentPresetNameList</name><direction>out</direction><relatedStateVariable>PresetNameList</relatedStateVariable>"));
         for(String value:new String[]{"Input","Output","OK","ContentFormatMismatch","InsufficientBandwidth","UnreliableChannel","Unknown"})
             assertTrue(cm.contains("<allowedValue>"+value+"</allowedValue>"));
-        for(String mime:new String[]{"video/mp4","video/x-matroska","video/webm","video/mpeg","video/3gpp",
-                "application/vnd.apple.mpegurl","audio/mpeg","audio/mp4","audio/aac","audio/x-m4a","audio/flac","audio/ogg","audio/wav","audio/L16",
-                "video/x-ms-wmv","video/x-ms-asf","video/mp2ts","audio/x-ms-wma","audio/x-wav"})
-            assertTrue(Arrays.asList(DlnaProtocol.SINK.split(",")).contains("http-get:*:"+mime+":*"));
-        String[] profiles={"video/mp4:AVC_MP4_MP_SD_AAC_MULT5","video/mpeg:MPEG_PS_PAL","audio/mpeg:MP3","audio/L16:LPCM"};
-        for(String profile:profiles){
-            String[] parts=profile.split(":");
-            assertTrue(Arrays.asList(DlnaProtocol.SINK.split(",")).contains("http-get:*:"+parts[0]+":DLNA.ORG_PN="+parts[1]+";DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"));
-        }
+        String[] mimes={"video/mp4","video/x-matroska","video/webm","video/3gpp","video/mp2ts",
+                "application/vnd.apple.mpegurl","audio/mpeg","audio/mp4","audio/aac","audio/x-m4a",
+                "audio/flac","audio/ogg","audio/wav","audio/x-wav"};
+        String[] entries=DlnaProtocol.SINK.split(",");
+        assertEquals(14,entries.length);
+        for(int i=0;i<mimes.length;i++)assertEquals("http-get:*:"+mimes[i]+":*",entries[i]);
+        for(String excluded:new String[]{"DLNA.ORG_PN","video/mpeg","video/x-ms-wmv","video/x-ms-asf","audio/x-ms-wma","audio/L16"})
+            assertFalse(excluded,DlnaProtocol.SINK.contains(excluded));
+        assertEquals("Android/10 UPnP/1.0 Friday/0.7.5",DlnaProtocol.SERVER);
         for(String action:new String[]{"Next","Previous"}){
             DlnaProtocol.Action a=DlnaProtocol.parseSoap(soap(DlnaProtocol.AV,action,"<InstanceID>0</InstanceID>"));
             assertEquals(action,a.name);assertTrue(DlnaProtocol.response(a).contains(action+"Response"));

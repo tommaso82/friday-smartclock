@@ -37,22 +37,32 @@ final class LanMediaUrl {
             if(!allowed(a)||http&&!privateV4(a))throw new IllegalArgumentException("media address");
         return u;
     }
+    interface UriCheck { URI check(String url)throws Exception; }
     static String resolve(String url)throws Exception{
+        return resolve(url,u->checked(u,InetAddress::getAllByName));
+    }
+    static String resolve(String url,UriCheck check)throws Exception{
         for(int hop=0;hop<=3;hop++){
-            URI u=checked(url,InetAddress::getAllByName);
-            HttpURLConnection c=(HttpURLConnection)u.toURL().openConnection(Proxy.NO_PROXY);
-            c.setConnectTimeout(3000);c.setReadTimeout(3000);c.setInstanceFollowRedirects(false);
-            c.setUseCaches(false);c.setRequestProperty("User-Agent","FridaySmartClock/0.7.0");
-            try{
-                int code=c.getResponseCode();
-                if(code==301||code==302||code==303||code==307||code==308){
-                    String next=c.getHeaderField("Location");
-                    if(next==null||hop==3)throw new IOException("media redirect");
-                    url=u.resolve(next).toString();continue;
-                }
-                if(code>=200&&code<300)return u.toString();
-                throw new IOException("media response");
-            }finally{c.disconnect();}
+            URI u=check.check(url);
+            // Probe without consuming a media response. Some servers reject HEAD;
+            // only those explicit status codes permit one GET on this same hop.
+            for(int attempt=0;attempt<2;attempt++){
+                HttpURLConnection c=(HttpURLConnection)u.toURL().openConnection(Proxy.NO_PROXY);
+                c.setConnectTimeout(3000);c.setReadTimeout(3000);c.setInstanceFollowRedirects(false);
+                c.setUseCaches(false);c.setRequestProperty("User-Agent","FridaySmartClock/0.7.5");
+                try{
+                    c.setRequestMethod(attempt==0?"HEAD":"GET");
+                    int code=c.getResponseCode();
+                    if(code>=200&&code<300)return u.toString();
+                    if(code==301||code==302||code==303||code==307||code==308){
+                        String next=c.getHeaderField("Location");
+                        if(next==null||hop==3)throw new IOException("media redirect");
+                        url=u.resolve(next).toString();break;
+                    }
+                    if(attempt==0&&(code==400||code==403||code==405||code==501))continue;
+                    throw new IOException("media response");
+                }finally{c.disconnect();}
+            }
         }
         throw new IOException("media redirects");
     }

@@ -42,4 +42,96 @@ public class LanMediaUrlTest {
         for(String host:new String[]{"8.8.8.8","172.32.0.2","169.254.0.2","127.0.0.2","::1","fc00::1"})
             assertFalse(LanMediaUrl.allowedPeer(InetAddress.getByName(host)));
     }
+
+    private static final class ProbeServer implements AutoCloseable {
+        final com.sun.net.httpserver.HttpServer server;
+        final java.util.List<String> requests=java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        final java.util.List<String> agents=java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        ProbeServer(java.util.function.ToIntFunction<com.sun.net.httpserver.HttpExchange> status)throws Exception{
+            server=com.sun.net.httpserver.HttpServer.create(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),0),0);
+            server.createContext("/",exchange->{
+                try{
+                    requests.add(exchange.getRequestMethod()+" "+exchange.getRequestURI().getPath());
+                    agents.add(exchange.getRequestHeaders().getFirst("User-Agent"));
+                    exchange.sendResponseHeaders(status.applyAsInt(exchange),-1);
+                }finally{exchange.close();}
+            });
+            server.start();
+        }
+        String url(String path){return "http://127.0.0.1:"+server.getAddress().getPort()+path;}
+        public void close(){server.stop(0);}
+        void methods(String... expected){assertEquals(java.util.Arrays.asList(expected),requests);}
+    }
+    @Test public void headSuccessDoesNotOpenGet()throws Exception{
+        try(ProbeServer s=new ProbeServer(x->200)){
+            assertEquals(s.url("/media"),LanMediaUrl.resolve(s.url("/media"),URI::create));
+            s.methods("HEAD /media");assertEquals("FridaySmartClock/0.7.5",s.agents.get(0));
+            assertThrows(IllegalArgumentException.class,()->LanMediaUrl.resolve(s.url("/media")));
+            s.methods("HEAD /media");
+        }
+    }
+    @Test public void fallbackGetOnlyForExplicitHeadRejections()throws Exception{
+        for(int status:new int[]{400,403,405,501}){
+            try(ProbeServer s=new ProbeServer(x->"HEAD".equals(x.getRequestMethod())?status:200)){
+                assertEquals(s.url("/media"),LanMediaUrl.resolve(s.url("/media"),URI::create));
+                s.methods("HEAD /media","GET /media");
+            }
+        }
+        for(int status:new int[]{404,500,401,502}){
+            try(ProbeServer s=new ProbeServer(x->status)){
+                assertThrows(java.io.IOException.class,()->LanMediaUrl.resolve(s.url("/media"),URI::create));
+                s.methods("HEAD /media");
+            }
+        }
+        try(ProbeServer s=new ProbeServer(x->405)){
+            assertThrows(java.io.IOException.class,()->LanMediaUrl.resolve(s.url("/media"),URI::create));
+            s.methods("HEAD /media","GET /media");
+        }
+    }
+    @Test public void redirectsAreRevalidatedAndBounded()throws Exception{
+        for(int code:new int[]{301,302,303,307,308}){
+            try(ProbeServer s=new ProbeServer(x->{
+                if("/first".equals(x.getRequestURI().getPath())){x.getResponseHeaders().set("Location","/target");return code;}
+                return 200;
+            })){
+                java.util.List<String> checks=new java.util.ArrayList<>();
+                assertEquals(s.url("/target"),LanMediaUrl.resolve(s.url("/first"),u->{checks.add(u);return URI.create(u);}));
+                assertEquals(java.util.Arrays.asList(s.url("/first"),s.url("/target")),checks);
+                s.methods("HEAD /first","HEAD /target");
+                s.requests.clear();
+                assertThrows(IllegalArgumentException.class,()->LanMediaUrl.resolve(s.url("/first"),u->{
+                    if(u.endsWith("/target"))throw new IllegalArgumentException("blocked test target");
+                    return URI.create(u);
+                }));
+                s.methods("HEAD /first");
+            }
+        }
+        try(ProbeServer s=new ProbeServer(x->{
+            int n=Integer.parseInt(x.getRequestURI().getPath().substring(1));
+            if(n==3)return 200;
+            x.getResponseHeaders().set("Location","/"+(n+1));return 302;
+        })){
+            assertEquals(s.url("/3"),LanMediaUrl.resolve(s.url("/0"),URI::create));
+            s.methods("HEAD /0","HEAD /1","HEAD /2","HEAD /3");
+        }
+        try(ProbeServer s=new ProbeServer(x->{
+            int n=Integer.parseInt(x.getRequestURI().getPath().substring(1));
+            x.getResponseHeaders().set("Location","/"+(n+1));return 302;
+        })){
+            assertThrows(java.io.IOException.class,()->LanMediaUrl.resolve(s.url("/0"),URI::create));
+            s.methods("HEAD /0","HEAD /1","HEAD /2","HEAD /3");
+        }
+    }
+    @Test public void fallbackRedirectRestartsWithHeadAtNextHop()throws Exception{
+        try(ProbeServer s=new ProbeServer(x->{
+            if("/target".equals(x.getRequestURI().getPath()))return 200;
+            if("HEAD".equals(x.getRequestMethod()))return 405;
+            x.getResponseHeaders().set("Location","/target");return 302;
+        })){
+            java.util.List<String> checks=new java.util.ArrayList<>();
+            assertEquals(s.url("/target"),LanMediaUrl.resolve(s.url("/first"),u->{checks.add(u);return URI.create(u);}));
+            s.methods("HEAD /first","GET /first","HEAD /target");
+            assertEquals(java.util.Arrays.asList(s.url("/first"),s.url("/target")),checks);
+        }
+    }
 }
