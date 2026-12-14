@@ -28,6 +28,8 @@ final class GenaSubscriptions {
             new ArrayBlockingQueue<>(1),r->new Thread(r,"friday-gena"));
     private final Function<String,String> snapshot;
     private boolean closed,scheduled,dirty;
+    private volatile boolean active;
+    boolean hasSubscriptions(){return active;}
     private SocketChannel sending;
     private final BiPredicate<Subscription,String> sender;
     GenaSubscriptions(Function<String,String> snapshot){this(snapshot,null);}
@@ -35,7 +37,7 @@ final class GenaSubscriptions {
         this.snapshot=snapshot;this.sender=sender==null?this::notify:sender;
     }
     private static long now(){return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());}
-    private void prune(){long time=now();subscriptions.values().removeIf(s->s.expires<=time);}
+    private void prune(){long time=now();subscriptions.values().removeIf(s->s.expires<=time);active=!subscriptions.isEmpty();}
     synchronized Subscription add(String service,DlnaProtocol.Callback callback,InetAddress peer,int seconds){
         // Never allow an unauthenticated controller to direct NOTIFY to another host.
         if(closed||!callback.address.equals(peer)||!LanMediaUrl.privateV4(peer))return null;
@@ -43,7 +45,7 @@ final class GenaSubscriptions {
         for(Subscription s:subscriptions.values())if(s.service.equals(service)){if(oldest==null)oldest=s.sid;count++;}
         if(count>=4)subscriptions.remove(oldest);
         Subscription s=new Subscription(service,callback,peer,now()+seconds*1000L);
-        subscriptions.put(s.sid,s);return s;
+        subscriptions.put(s.sid,s);active=true;return s;
     }
     private Subscription find(String service,String sid,InetAddress peer){
         prune();Subscription s=subscriptions.get(sid);
@@ -54,12 +56,12 @@ final class GenaSubscriptions {
         if(s==null)return false;s.expires=now()+seconds*1000L;return true;
     }
     synchronized boolean remove(String service,String sid,InetAddress peer){
-        Subscription s=find(service,sid,peer);if(s==null)return false;subscriptions.remove(sid);return true;
+        Subscription s=find(service,sid,peer);if(s==null)return false;subscriptions.remove(sid);active=!subscriptions.isEmpty();return true;
     }
     synchronized void activate(Subscription s){
         if(!closed&&subscriptions.get(s.sid)==s){s.ready=true;request();}
     }
-    synchronized void discard(Subscription s){if(subscriptions.get(s.sid)==s)subscriptions.remove(s.sid);}
+    synchronized void discard(Subscription s){if(subscriptions.get(s.sid)==s)subscriptions.remove(s.sid);active=!subscriptions.isEmpty();}
     synchronized void request(){
         if(closed||subscriptions.isEmpty())return;
         dirty=true;
@@ -90,7 +92,7 @@ final class GenaSubscriptions {
                 try{ok=sender.test(s,body);}catch(RuntimeException e){ok=false;}
                 synchronized(this){
                     if(subscriptions.get(s.sid)==s){
-                        if(!ok)subscriptions.remove(s.sid);
+                        if(!ok){subscriptions.remove(s.sid);active=!subscriptions.isEmpty();}
                         else{s.last=body;s.seq=s.seq==0xffffffffL?1:s.seq+1;}
                     }
                 }
@@ -149,7 +151,7 @@ final class GenaSubscriptions {
         finally{synchronized(this){sending=null;}}
     }
     synchronized void stop(){
-        closed=true;subscriptions.clear();dirty=false;
+        closed=true;subscriptions.clear();active=false;dirty=false;
         if(sending!=null)try{sending.close();}catch(IOException ignored){}
         executor.shutdownNow();
     }

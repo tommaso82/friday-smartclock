@@ -340,4 +340,93 @@ public class DlnaProtocolTest {
         assertEquals("http_rejected method=HEAD path=/description.xml status=404 reason=not_found",
                 FridayLog.rejectionLine("HEAD","/description.xml",404,"not_found"));
     }
+    @Test public void acceptsDlnaExtensionHeadersAndKeepsStrictFraming()throws Exception{
+        LanMediaServer.Request req=request("GET /description.xml HTTP/1.1\r\nHost: 192.168.1.20:8200\r\n"
+                +"transferMode.dlna.org: Streaming\r\nBOOTID.UPNP.ORG: 1\r\nfriendlyName.dlna.org: Friday\r\nx_client-id: example\r\n\r\n");
+        assertEquals("Streaming",req.header("transfermode.dlna.org"));
+        assertEquals("1",req.header("bootid.upnp.org"));
+        assertEquals("Friday",req.header("friendlyname.dlna.org"));
+        assertEquals("example",req.header("x_client-id"));
+        for(String name:new String[]{"","bad key","bad\tkey","bad/key","bad@key","bad+key","bad\rkey","bad\nkey","bad\u0000key"}){
+            assertFalse(LanMediaServer.validHeaderName(name));
+            assertEquals(400,assertThrows(LanMediaServer.HttpError.class,()->request(
+                    "GET /description.xml HTTP/1.1\r\n"+name+": value\r\n\r\n")).code);
+        }
+        for(String value:new String[]{"a\rb","a\nb"}){
+            assertEquals(400,assertThrows(LanMediaServer.HttpError.class,()->request(
+                    "GET /description.xml HTTP/1.1\r\nx_test: "+value+"\r\n\r\n")).code);
+        }
+        assertEquals("dup_header",assertThrows(LanMediaServer.HttpError.class,()->request(
+                "GET /description.xml HTTP/1.1\r\nHost: 192.168.1.20:8200\r\nHOST: 192.168.1.20:8200\r\n\r\n")).reason);
+        assertEquals("dup_header",assertThrows(LanMediaServer.HttpError.class,()->request(
+                "POST /api/play HTTP/1.1\r\nContent-Length: 0\r\nCONTENT-LENGTH: 0\r\n\r\n")).reason);
+        assertEquals("chunked",assertThrows(LanMediaServer.HttpError.class,()->request(
+                "POST /api/play HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n")).reason);
+    }
+    @Test public void cachedScpdsAndRfc1123Date()throws Exception{
+        DocumentBuilderFactory factory=DocumentBuilderFactory.newInstance();factory.setNamespaceAware(true);
+        for(String service:new String[]{DlnaProtocol.AV,DlnaProtocol.RC,DlnaProtocol.CM}){
+            String xml=DlnaProtocol.scpd(service);
+            assertSame(xml,DlnaProtocol.scpd(service));
+            assertEquals("urn:schemas-upnp-org:service-1-0",factory.newDocumentBuilder()
+                    .parse(new InputSource(new StringReader(xml))).getDocumentElement().getNamespaceURI());
+        }
+        assertNotSame(DlnaProtocol.scpd(DlnaProtocol.AV),DlnaProtocol.scpd(DlnaProtocol.RC));
+        String date=DlnaProtocol.httpDate();
+        assertTrue(date.matches("[A-Z][a-z]{2}, [0-9]{2} [A-Z][a-z]{2} [0-9]{4} [0-9:]{8} GMT"));
+        java.time.ZonedDateTime parsed=java.time.ZonedDateTime.parse(date,java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME);
+        assertEquals(java.time.ZoneOffset.UTC,parsed.getOffset());
+        assertTrue(Math.abs(java.time.Duration.between(parsed.toInstant(),java.time.Instant.now()).getSeconds())<5);
+    }
+    @Test public void asciiValidatorsAndNumericEdges()throws Exception{
+        assertTrue(DlnaProtocol.decimal("0000000000",0,1,10));
+        for(String s:new String[]{"","-1","+1","1.0","1 2","12345678901","\u0661","1\n"})
+            assertFalse(DlnaProtocol.decimal(s,0,1,10));
+        assertEquals(0,DlnaProtocol.parseTime("0:00:00"));
+        assertEquals(359999999000L,DlnaProtocol.parseTime("99999:59:59"));
+        for(String s:new String[]{"1:2:03","1:00:60","000000:00:00","1:60:00","+1:00:00","\u0661:00:00","1:00:00\n"})
+            assertThrows(IllegalArgumentException.class,()->DlnaProtocol.parseTime(s));
+        assertEquals(100,DlnaProtocol.volume("100"));assertEquals(1,DlnaProtocol.volume("001"));
+        for(String s:new String[]{"0000","101","+1","1\n","\u0661"})
+            assertThrows(IllegalArgumentException.class,()->DlnaProtocol.volume(s));
+        assertEquals(300,DlnaProtocol.timeout("sEcOnD-0000000000"));
+        assertEquals(1800,DlnaProtocol.timeout("Second-9999999999"));
+        for(String s:new String[]{"Second-","Second--1","Second-12345678901","Second-\u0661","Second-300\n"})
+            assertThrows(IllegalArgumentException.class,()->DlnaProtocol.timeout(s));
+        assertEquals("A",DlnaProtocol.metadata("<x><title>&#00000000065;</title></x>").title);
+        assertEquals("A",DlnaProtocol.metadata("<x><title>&#x000041;</title></x>").title);
+        for(String s:new String[]{"&#x;","&#;","&#x110000;","&#9999999999999;","&#xD800;","&#x+41;"})
+            assertThrows(IllegalArgumentException.class,()->DlnaProtocol.parseSoap(soap(DlnaProtocol.AV,"Play","<Speed>"+s+"</Speed>")));
+        for(String host:new String[]{"192.168.1","192.168.1.256","192.168.01.2","192.168.1.2.3","192.168.1.2.","192.168..2","192.168.1.a"})
+            assertThrows(Exception.class,()->DlnaProtocol.callback("<http://"+host+"/event>"));
+        assertEquals(80,DlnaProtocol.callback("<http://192.168.0.255/event>").port);
+        assertEquals(0,request("POST /api/play HTTP/1.1\r\nContent-Length: 0000000000\r\n\r\n").body.length());
+        for(String length:new String[]{"-1","+0","0,0","00000000000","1.0","1 0"})
+            assertEquals(400,assertThrows(LanMediaServer.HttpError.class,()->request(
+                    "POST /api/play HTTP/1.1\r\nContent-Length: "+length+"\r\n\r\n")).code);
+    }
+    @Test public void youtubeSearchAcceptsValidatedDirectLinks(){
+        assertEquals("https://youtu.be/abc123",LanMediaServer.youtubeSearchLink("https://youtu.be/abc123"));
+        assertEquals("https://www.youtube.com/watch?v=abc",LanMediaServer.youtubeSearchLink("HTTPS://WWW.YOUTUBE.COM:443/watch?v=abc"));
+        for(Object query:new Object[]{null,123,"Queen music","http://youtube.com/watch?v=abc","https://youtube.com.example.invalid/a",
+                "https://youtube.com/a#x","https://user@youtube.com/a"})
+            assertNull(LanMediaServer.youtubeSearchLink(query));
+    }
+    @Test public void genaFastFlagTracksRemovalExpiryAndStop()throws Exception{
+        GenaSubscriptions gena=new GenaSubscriptions(service->"");
+        try{
+            DlnaProtocol.Callback cb=DlnaProtocol.callback("<http://192.168.1.20/event>");
+            assertFalse(gena.hasSubscriptions());
+            GenaSubscriptions.Subscription first=gena.add(DlnaProtocol.AV,cb,cb.address,300);
+            assertNotNull(first);assertTrue(gena.hasSubscriptions());
+            gena.discard(first);assertFalse(gena.hasSubscriptions());
+            GenaSubscriptions.Subscription expired=gena.add(DlnaProtocol.AV,cb,cb.address,300);
+            assertTrue(gena.hasSubscriptions());expired.expires=Long.MIN_VALUE;
+            assertFalse(gena.renew(DlnaProtocol.AV,expired.sid,cb.address,300));assertFalse(gena.hasSubscriptions());
+            GenaSubscriptions.Subscription last=gena.add(DlnaProtocol.RC,cb,cb.address,300);
+            assertTrue(gena.remove(DlnaProtocol.RC,last.sid,cb.address));assertFalse(gena.hasSubscriptions());
+            assertNotNull(gena.add(DlnaProtocol.CM,cb,cb.address,300));assertTrue(gena.hasSubscriptions());
+        }finally{gena.stop();}
+        assertFalse(gena.hasSubscriptions());
+    }
 }

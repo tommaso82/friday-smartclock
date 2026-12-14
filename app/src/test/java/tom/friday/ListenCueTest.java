@@ -17,4 +17,15 @@ public class ListenCueTest {
         assertTrue(peak(java.util.Arrays.copyOfRange(p,192,1128))>26000);
         assertTrue(peak(java.util.Arrays.copyOfRange(p,1512,3168))>26000);
     }
+    @Test public void singleEntryReadOnlyCache(){
+        short[] original=ListenCue.pcm(73),expected=original.clone();
+        assertSame(original,ListenCue.pcm(73));
+        assertThrows(IllegalArgumentException.class,()->ListenCue.pcm(-1));
+        assertSame(original,ListenCue.pcm(73));
+        short[] other=ListenCue.pcm(42);
+        assertNotSame(original,other);assertSame(other,ListenCue.pcm(42));
+        short[] regenerated=ListenCue.pcm(73);
+        assertNotSame(original,regenerated);assertArrayEquals(expected,regenerated);
+        assertArrayEquals(expected,original);assertSame(regenerated,ListenCue.pcm(73));
+    }
 }

@@ -30,6 +30,8 @@ Normal starts arm sticky service recovery after process kills. Explicit Ferma di
 
 External media controls: voice and the PIN-protected Web LAN panel route to Friday's internal player first, then an active Cast session, then Android's media-button session. Pause/resume/stop/close, next/previous, fast-forward and rewind can be sent to compatible external apps, including SmartTube, without notification access. Exact seek is unavailable for external apps; internal and Cast relative seek uses 15 seconds where supported. Close sends stop/pause and requests the Google clock for external playback. Android media-key delivery does not prove which app handled it, playback stopped, or decoder resources were released. The current handoff flag records whether YouTube was launched during this process, not whether it is still active.
 
+The 0.7.4 LAN compatibility follow-up accepts dotted and underscored DLNA/UPnP header names while retaining strict framing and sensitive-header duplicate checks. The YouTube search field accepts validated YouTube HTTPS links as well as text. Three immutable SCPD documents and a single 6720-byte read-only chime buffer are retained to avoid repeated construction; idle GENA polling skips requests when no subscribers remain. Windows Cast to Device inclusion still requires hardware verification.
+
 ## Install
 
 Download the ARM32 APK from a successful [GitHub Actions build](https://github.com/tommaso82/friday-smartclock/actions/workflows/build-friday.yml), extract the artifact, and install with ADB on your own already accessible clock. See [hardware access](docs/HARDWARE-ACCESS.md). Stop the previous Friday/Helios assistant before running this separate application; do not remove stock Google services.

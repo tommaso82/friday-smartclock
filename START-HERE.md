@@ -1,10 +1,14 @@
-# Friday standalone — 0.7.4-alpha (partial candidate)
+# Friday standalone — 0.7.4-alpha
 
-VersionCode 11, package tom.friday, release/0.7.4, exact base 306ec3c171816573650b5e0e84367c6b20547f76 (green CI). The received task text ends during the Web LAN control list; Windows DLNA header fix and codebase optimization details were not received. This commit covers the visible external-media requirements only.
+VersionCode 11, package tom.friday, release/0.7.4, exact base 306ec3c171816573650b5e0e84367c6b20547f76 (green CI). The initial external-media commit 212aaee passed CI; the continuation completes the remaining Windows header, YouTube search URL fallback and targeted low-churn requirements without changing the app version.
 
 - MediaKeyControl sends Android media key DOWN/UP pairs without NotificationListener, new permission or isMusicActive gating. Stop/close sends STOP then PAUSE; close, or stop after a YouTube handoff/with clock preference, requests stock clock. After pause/resume/stop/close, report global music_active_after after 250 ms; this is not app-specific verification. Verified means dispatch returned without exception, not that playback or decoder release was confirmed.
 - Unified control_media and Web LAN controls: local player first, Cast with a detected active session second (same binding for probe and action), then Android media button dispatch. No fallback after an attempted Cast mutation. Relative internal/Cast seek +/-15 s bounded to duration where known, exact external seek rejected. Local/ Cast close stops and requests clock. Cast auto-resume suppression includes close. No capture, wake, FIR, VAD or audio focus changes. Tool count remains 24.
 - Web controls add previous/next/rewind/fast-forward/close with existing PIN/Host/Origin checks. SOAP, GENA, discovery, network security and radio catalog unchanged. No new dependencies/permissions or C++/NDK changes. Tests cover mappings, relative position and action declarations. Physical SmartTube session targeting and close/decoder behavior must be retested.
+
+- HTTP extension headers accept lowercase ASCII letters/digits/dot/underscore/hyphen after case normalization; framing, duplicate critical headers, Host/Origin/PIN checks unchanged. YouTube search accepts an exact validated HTTPS YouTube URL before text validation, preserving the optional boolean instant check.
+- SCPD XML cached once per service; RFC 1123 date formatter with two-digit day preserved for HTTP. Hot validators use ASCII loops and reusable split patterns. SSDP reuses its receive packet and restores its length before each receive; GENA volatile subscriber flag updated on all removals (including failure and expiry), add and stop, skips idle tick calls. Single-entry synchronized read-only chime cache retains 6720 sample bytes; audited AudioTrack.write caller and tests do not mutate samples. No changes to PCM synthesis, audio/wake capture or protected tool/playback classes.
+- Added tests for extension headers, invalid names/CR/LF/framing, cached SCPD identity/XML, date and numeric bounds, callback IPv4 validation, search URL fallback, GENA flag and deterministic cached PCM. App version unchanged; DLNA advertised version remains 0.7.2. Real Windows enumeration and performance impact remain hardware-test requirements.
 
 ## Previous checkpoint
 

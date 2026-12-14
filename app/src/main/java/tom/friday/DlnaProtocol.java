@@ -2,7 +2,10 @@ package tom.friday;
 
 import java.net.URI;
 import java.net.InetAddress;
-import java.text.SimpleDateFormat;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.regex.Pattern;
 import java.util.*;
 
 /** Small, bounded UPnP MediaRenderer wire codec. No Android dependency. */
@@ -19,6 +22,15 @@ final class DlnaProtocol {
             +",http-get:*:audio/mpeg:DLNA.ORG_PN=MP3;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
             +",http-get:*:audio/L16:DLNA.ORG_PN=LPCM;DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000";
     private static final String XML="<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+    private static final Pattern SSDP_LINES=Pattern.compile("\\r?\\n");
+    // ASCII-only decimal validation, with explicit length bounds.
+    static boolean decimal(String s,int start,int min,int max){
+        if(s==null||start<0||start>s.length())return false;
+        int n=s.length()-start;
+        if(n<min||n>max)return false;
+        for(int i=start;i<s.length();i++)if(s.charAt(i)<'0'||s.charAt(i)>'9')return false;
+        return true;
+    }
     static String escape(String s){
         if(s==null)return "";
         StringBuilder out=new StringBuilder(s.length());
@@ -48,8 +60,9 @@ final class DlnaProtocol {
         catch(RuntimeException e){return "Friday";}
     }
     static String httpDate(){
-        SimpleDateFormat f=new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'",Locale.US);
-        f.setTimeZone(TimeZone.getTimeZone("GMT"));return f.format(new Date());
+        String date=DateTimeFormatter.RFC_1123_DATE_TIME.format(ZonedDateTime.now(ZoneOffset.UTC));
+        // HTTP IMF-fixdate requires a two-digit day even when RFC 1123 omits the zero.
+        return date.charAt(6)==' '?date.substring(0,5)+"0"+date.substring(5):date;
     }
     private static String service(String type,String id,String path){
         return "<service><serviceType>"+type+"</serviceType><serviceId>urn:upnp-org:serviceId:"+id+"</serviceId><SCPDURL>/"+path
@@ -59,7 +72,7 @@ final class DlnaProtocol {
     static String usn(String udn,String target){return udn.equals(target)?udn:udn+"::"+target;}
     static List<String> searchTargets(String request,String udn){
         if(request==null||request.length()>8192)return Collections.emptyList();
-        String[] lines=request.split("\\r?\\n");
+        String[] lines=SSDP_LINES.split(request);
         if(lines.length==0||!"M-SEARCH * HTTP/1.1".equalsIgnoreCase(lines[0].trim()))return Collections.emptyList();
         Map<String,String> headers=new HashMap<>();
         for(int i=1;i<lines.length;i++){int p=lines[i].indexOf(':');if(p>0)headers.put(lines[i].substring(0,p).trim().toLowerCase(Locale.ROOT),lines[i].substring(p+1).trim());}
@@ -99,9 +112,15 @@ final class DlnaProtocol {
                     default:
                         if(!e.startsWith("#"))throw badXml();
                         boolean hex=e.startsWith("#x");
-                        String digits=e.substring(hex?2:1);
-                        if(digits.isEmpty()||!digits.matches(hex?"[0-9a-fA-F]+":"[0-9]+"))throw badXml();
-                        try{c=Integer.parseInt(digits,hex?16:10);}catch(NumberFormatException ex){throw badXml();}
+                        int start=hex?2:1,radix=hex?16:10;
+                        if(start==e.length())throw badXml();
+                        c=0;
+                        for(int j=start;j<e.length();j++){
+                            char ch=e.charAt(j);
+                            int digit=ch>='0'&&ch<='9'?ch-'0':hex&&ch>='a'&&ch<='f'?ch-'a'+10:hex&&ch>='A'&&ch<='F'?ch-'A'+10:-1;
+                            if(digit<0||c>(0x10ffff-digit)/radix)throw badXml();
+                            c=c*radix+digit;
+                        }
                 }
             }
             if(!validChar(c))throw badXml();out.appendCodePoint(c);
@@ -283,14 +302,27 @@ final class DlnaProtocol {
         }catch(Exception e){return new Metadata("","");}
     }
     static long parseTime(String value){
-        if(value==null||!value.matches("[0-9]{1,5}:[0-5][0-9]:[0-5][0-9]"))throw new IllegalArgumentException("time");
-        String[] a=value.split(":");return (Long.parseLong(a[0])*3600+Integer.parseInt(a[1])*60+Integer.parseInt(a[2]))*1000;
+        if(value==null||value.length()<7||value.length()>11)throw new IllegalArgumentException("time");
+        int hoursEnd=value.length()-6,hours=0;
+        for(int i=0;i<hoursEnd;i++){
+            char ch=value.charAt(i);if(ch<'0'||ch>'9')throw new IllegalArgumentException("time");
+            hours=hours*10+ch-'0';
+        }
+        if(value.charAt(hoursEnd)!=':'||value.charAt(hoursEnd+3)!=':')throw new IllegalArgumentException("time");
+        int minutes=twoDigits(value,hoursEnd+1),seconds=twoDigits(value,hoursEnd+4);
+        if(minutes>59||seconds>59)throw new IllegalArgumentException("time");
+        return (hours*3600L+minutes*60+seconds)*1000;
+    }
+    private static int twoDigits(String s,int offset){
+        char a=s.charAt(offset),b=s.charAt(offset+1);
+        if(a<'0'||a>'9'||b<'0'||b>'9')throw new IllegalArgumentException("time");
+        return (a-'0')*10+b-'0';
     }
     static String time(long ms){
         long s=Math.max(0,ms)/1000;return String.format(Locale.ROOT,"%02d:%02d:%02d",s/3600,s/60%60,s%60);
     }
     static int volume(String s){
-        if(s==null||!s.matches("[0-9]{1,3}"))throw new IllegalArgumentException("volume");
+        if(!decimal(s,0,1,3))throw new IllegalArgumentException("volume");
         int n=Integer.parseInt(s);if(n>100)throw new IllegalArgumentException("volume");return n;
     }
     static boolean mute(String s){
@@ -376,7 +408,9 @@ final class DlnaProtocol {
             default:return arg;
         }
     }
-    static String scpd(String service){
+    private static final String AV_SCPD=buildScpd(AV),RC_SCPD=buildScpd(RC),CM_SCPD=buildScpd(CM);
+    static String scpd(String service){return AV.equals(service)?AV_SCPD:RC.equals(service)?RC_SCPD:CM_SCPD;}
+    private static String buildScpd(String service){
         String[][] actions=AV.equals(service)?AV_ACTIONS:RC.equals(service)?RC_ACTIONS:CM_ACTIONS;
         StringBuilder b=new StringBuilder(XML+"<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>");
         Set<String> vars=new LinkedHashSet<>();
@@ -420,12 +454,24 @@ final class DlnaProtocol {
         if(begin<0||end<0||!header.substring(0,begin).trim().isEmpty()||end-begin-1>512)throw new IllegalArgumentException("callback");
         URI u=new URI(header.substring(begin+1,end));
         String host=u.getHost();
-        if(!"http".equalsIgnoreCase(u.getScheme())||host==null||!host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")
+        if(!"http".equalsIgnoreCase(u.getScheme())||host==null
                 ||u.getRawUserInfo()!=null||u.getRawFragment()!=null||u.getPort()==0||u.getPort()>65535)
             throw new IllegalArgumentException("callback");
         if(!u.getRawAuthority().equals(host+(u.getPort()<0?"":":"+u.getPort())))throw new IllegalArgumentException("callback");
-        byte[] bytes=new byte[4];String[] octets=host.split("\\.");
-        for(int i=0;i<4;i++){int n=Integer.parseInt(octets[i]);if(n>255||!Integer.toString(n).equals(octets[i]))throw new IllegalArgumentException("callback");bytes[i]=(byte)n;}
+        byte[] bytes=new byte[4];int start=0;
+        for(int i=0;i<4;i++){
+            int end=host.indexOf('.',start);
+            if(i==3){if(end>=0)throw new IllegalArgumentException("callback");end=host.length();}
+            int len=end-start;
+            if(len<1||len>3||len>1&&host.charAt(start)=='0')throw new IllegalArgumentException("callback");
+            int n=0;
+            for(int j=start;j<end;j++){
+                char ch=host.charAt(j);if(ch<'0'||ch>'9')throw new IllegalArgumentException("callback");
+                n=n*10+ch-'0';
+            }
+            if(n>255)throw new IllegalArgumentException("callback");
+            bytes[i]=(byte)n;start=end+1;
+        }
         InetAddress ip=InetAddress.getByAddress(bytes);
         if(!LanMediaUrl.privateV4(ip))throw new IllegalArgumentException("callback");
         String path=u.getRawPath();if(path==null||path.isEmpty())path="/";
@@ -435,8 +481,10 @@ final class DlnaProtocol {
     }
     static int timeout(String value){
         if(value==null||"Second-infinite".equalsIgnoreCase(value))return 1800;
-        if(!value.matches("(?i)Second-[0-9]{1,10}"))throw new IllegalArgumentException("timeout");
-        return (int)Math.max(300,Math.min(1800,Long.parseLong(value.substring(7))));
+        if(!value.regionMatches(true,0,"Second-",0,7)||!decimal(value,7,1,10))throw new IllegalArgumentException("timeout");
+        long seconds=0;
+        for(int i=7;i<value.length();i++)seconds=seconds*10+value.charAt(i)-'0';
+        return (int)Math.max(300,Math.min(1800,seconds));
     }
     static boolean normalPlayMode(String mode){return "NORMAL".equals(mode);}
     static boolean factoryPreset(String preset){return "FactoryDefaults".equals(preset);}

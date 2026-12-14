@@ -136,9 +136,10 @@ final class LanMediaServer {
             socket.setTimeToLive(4);socket.setSoTimeout(1000);
             long next=0;boolean repeat=true;
             long eventPoll=0;byte[] buffer=new byte[MAX_HEADER+1];
+            DatagramPacket p=new DatagramPacket(buffer,buffer.length);
             while(running){
                 long now=System.nanoTime();
-                if(now>=eventPoll){gena.request();eventPoll=now+TimeUnit.SECONDS.toNanos(1);}
+                if(now>=eventPoll){if(gena.hasSubscriptions())gena.request();eventPoll=now+TimeUnit.SECONDS.toNanos(1);}
                 if(now>=next){
                     InetAddress ip=localAddress();
                     address=ip==null?"":ip.getHostAddress();
@@ -153,7 +154,7 @@ final class LanMediaServer {
                     next=now+TimeUnit.SECONDS.toNanos(repeat?1:30);repeat=false;
                 }
                 if(!joined){Thread.sleep(1000);continue;}
-                DatagramPacket p=new DatagramPacket(buffer,buffer.length);
+                p.setLength(buffer.length);
                 try{socket.receive(p);}catch(SocketTimeoutException e){continue;}
                 if(!running||location.isEmpty()||p.getLength()>MAX_HEADER||!LanMediaUrl.allowedPeer(p.getAddress()))continue;
                 String req=new String(p.getData(),p.getOffset(),p.getLength(),StandardCharsets.US_ASCII);
@@ -184,6 +185,16 @@ final class LanMediaServer {
     private static final Set<String> SINGLE_HEADERS=Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "host","content-length","transfer-encoding","origin","x-friday-pin","soapaction",
             "callback","sid","nt","timeout","content-type","expect")));
+    private static final java.util.regex.Pattern HTTP_LINES=java.util.regex.Pattern.compile("\\r\\n");
+    private static final java.util.regex.Pattern REQUEST_FIELDS=java.util.regex.Pattern.compile(" ");
+    static boolean validHeaderName(String key){
+        if(key==null||key.isEmpty())return false;
+        for(int i=0;i<key.length();i++){
+            char c=key.charAt(i);
+            if(!(c>='a'&&c<='z'||c>='0'&&c<='9'||c=='.'||c=='_'||c=='-'))return false;
+        }
+        return true;
+    }
     static final class Request{
         final String method,path;final Map<String,String> headers;final String body;
         Request(String m,String p,Map<String,String> h,String b){method=m;path=p;headers=h;body=b;}
@@ -204,9 +215,9 @@ final class LanMediaServer {
                 header.write(b);tail=(tail<<8)|b;
                 if(tail==0x0d0a0d0a)break;
             }
-            String[] lines=new String(header.toByteArray(),StandardCharsets.US_ASCII).split("\\r\\n");
+            String[] lines=HTTP_LINES.split(new String(header.toByteArray(),StandardCharsets.US_ASCII));
             if(lines.length==0)throw new HttpError(400,"bad_line");
-            String[] first=lines[0].split(" ");
+            String[] first=REQUEST_FIELDS.split(lines[0]);
             if(first.length>=2){method=first[0];path=first[1];}
             if(first.length!=3||(!"HTTP/1.1".equals(first[2])&&!"HTTP/1.0".equals(first[2]))
                     ||(!"GET".equals(method)&&!"POST".equals(method)&&!"HEAD".equals(method)&&!"SUBSCRIBE".equals(method)&&!"UNSUBSCRIBE".equals(method)))
@@ -219,7 +230,7 @@ final class LanMediaServer {
                 int p=lines[i].indexOf(':');
                 if(p<=0)throw new HttpError(400,"bad_line");
                 String key=lines[i].substring(0,p).toLowerCase(Locale.ROOT),value=lines[i].substring(p+1);
-                if(!key.matches("[a-z0-9-]+")||value.indexOf('\r')>=0||value.indexOf('\n')>=0)
+                if(!validHeaderName(key)||value.indexOf('\r')>=0||value.indexOf('\n')>=0)
                     throw new HttpError(400,"bad_line");
                 if(headers.containsKey(key)){
                     if(SINGLE_HEADERS.contains(key))throw new HttpError(400,"dup_header");
@@ -228,7 +239,7 @@ final class LanMediaServer {
             if(headers.containsKey("transfer-encoding"))throw new HttpError(400,"chunked");
             String length=headers.get("content-length");int count=0;
             if(length!=null){
-                if(!length.matches("[0-9]{1,10}"))throw new HttpError(400,"bad_line");
+                if(!DlnaProtocol.decimal(length,0,1,10))throw new HttpError(400,"bad_line");
                 long n=Long.parseLong(length);if(n>MAX_BODY)throw new HttpError(413,"too_large");count=(int)n;
             }
             if("POST".equals(method)&&length==null)throw new HttpError(411,"no_length");
@@ -448,13 +459,19 @@ final class LanMediaServer {
                 .put("has_video",s.hasVideo).put("live",s.isLive).put("position_seconds",s.positionMs/1000.0)
                 .put("duration_seconds",s.durationMs/1000.0).put("volume",volume());
     }
+    static String youtubeSearchLink(Object query){
+        return query instanceof String?YouTubeLauncher.normalizeYoutubeUrl((String)query):null;
+    }
     private boolean webControl(JSONObject args)throws Exception{
         switch(args.optString("action")){
             case "youtube_search":{
                 Object query=args.opt("query");
-                if(!(query instanceof String)||YouTubeLauncher.sanitizeQuery((String)query)==null)throw new HttpError(400);
+                if(!(query instanceof String))throw new HttpError(400);
                 Object instant=args.has("instant")?args.opt("instant"):Boolean.TRUE;
                 if(!(instant instanceof Boolean))throw new HttpError(400);
+                String link=youtubeSearchLink(query);
+                if(link!=null)return YouTubeLauncher.openUrl(context,link);
+                if(YouTubeLauncher.sanitizeQuery((String)query)==null)throw new HttpError(400);
                 return YouTubeLauncher.openSearch(context,(String)query,(Boolean)instant);
             }
             case "clock":return YouTubeLauncher.openGoogleClock(context);
