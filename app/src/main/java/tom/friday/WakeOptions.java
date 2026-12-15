@@ -1,5 +1,20 @@
 package tom.friday;
 final class WakeOptions {
+    static final String ENGINE_MICRO="micro",ENGINE_OWW="oww";
+    static final String[] ENGINE_IDS={ENGINE_OWW,ENGINE_MICRO};
+    static final String[] ENGINE_LABELS={"openWakeWord (TFLite · anti-TV)","microWakeWord (25 KB legacy)"};
+    static final String[] OWW_IDS={"friday","jarvis"};
+    static final String[] OWW_LABELS={"Hey Friday","Hey Jarvis"};
+    static String engine(String value){return ENGINE_MICRO.equals(value)?ENGINE_MICRO:ENGINE_OWW;}
+    static int engineIndex(String value){return ENGINE_MICRO.equals(value)?1:0;}
+    static String engineId(int index){return index==1?ENGINE_MICRO:ENGINE_OWW;}
+    static int owwIndex(String model){return "jarvis".equals(model)?1:0;}
+    static String owwId(int index){return OWW_IDS[index==1?1:0];}
+    static String owwAsset(String model){return "openwakeword/"+("jarvis".equals(model)?"hey_jarvis_v0.1.tflite":"hey_friday.tflite");}
+    static String model(String engine,String selected){return ENGINE_MICRO.equals(engine)?id(index(selected)):owwId(owwIndex(selected));}
+    static float owwThreshold(int percent){int v=cutoff(percent);return v==0?.50f:v/100f;}
+    static int owwPatience(int value){return value>=1&&value<=3?value:2;}
+    static String engineLabel(String engine,String selected){return label(model(engine,selected))+(ENGINE_MICRO.equals(engine)?" (MWW)":" (OWW)");}
     static final int AUTO=0, OFF=1, ON=2;
     static final int DEFAULT_CUE_VOLUME=85;
     static int cueVolume(int value){return value>=1 && value<=100?value:DEFAULT_CUE_VOLUME;}

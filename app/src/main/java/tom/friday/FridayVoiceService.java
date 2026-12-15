@@ -113,7 +113,7 @@ public final class FridayVoiceService extends Service {
     }
     private void persistentWork() throws Exception{
         String selected=FridayPrefs.wake(this);int source=FridayPrefs.wakeSource(this);
-        state("Avvio audio persistente · src "+source);
+        state("Avvio audio persistente · "+FridayPrefs.wakeLabel(this)+" · src "+source);
         Log.i("Friday","persistent mode native wake_and_live_source="+source+" saved_legacy_live_source="+FridayPrefs.liveSource(this));
         ConversationController controller=new ConversationController(this,sessionListener(),
             d->Log.i("Friday","audio "+d),()->manual.getAndSet(false));
@@ -121,9 +121,9 @@ public final class FridayVoiceService extends Service {
         WakeWordListener w=new WakeWordListener();wake=w;
         if(stopped)w.stop();
         try{
-            w.listenPersistent(this,()->state("Pronto · "+WakeOptions.label(selected)+" · persistente src "+source),
+            w.listenPersistent(this,()->state("Pronto · "+w.activeLabel()+" · persistente src "+source),
                 d->Log.i("Friday","wake "+d),selected,
-                silenced->state(silenced?"Microfono silenziato da Android · src "+source:"Microfono disponibile · riarmo wake · src "+source),
+                silenced->state(silenced?"Microfono silenziato da Android · src "+source:"Microfono disponibile · riarmo "+w.activeLabel()+" · src "+source),
                 source,controller);
         }finally{
             controller.shutdown();wake=null;persistent=null;
@@ -143,9 +143,9 @@ public final class FridayVoiceService extends Service {
                     WakeWordListener w=new WakeWordListener();wake=w;
                     if(stopped||manual.get())w.stop();
                     String selected=FridayPrefs.wake(this);int source=FridayPrefs.wakeSource(this);int profile=FridayPrefs.wakeProfile(this);
-                    state("Avvio wake · "+WakeCaptureOptions.name(profile)+" · src "+source);
-                    go=w.listen(this,()->state("Pronto · "+FridayPrefs.wakeLabel(this)+" · src "+source),d->Log.i("Friday","wake "+d),selected,
-                            silenced->state(silenced?"Microfono silenziato da Android · src "+source:profile==WakeCaptureOptions.LEGACY?"Pronto · "+FridayPrefs.wakeLabel(this)+" · src "+source:"Microfono disponibile · riarmo wake · src "+source),source);
+                    state("Avvio wake · "+FridayPrefs.wakeLabel(this)+" · "+WakeCaptureOptions.name(profile)+" · src "+source);
+                    go=w.listen(this,()->state("Pronto · "+w.activeLabel()+" · src "+source),d->Log.i("Friday","wake "+d),selected,
+                            silenced->state(silenced?"Microfono silenziato da Android · src "+source:profile==WakeCaptureOptions.LEGACY?"Pronto · "+w.activeLabel()+" · src "+source:"Microfono disponibile · riarmo "+w.activeLabel()+" · src "+source),source);
                     wake=null;
                     boolean requested=manual.getAndSet(false);
                     if(requested){activation="manual";go=true;}

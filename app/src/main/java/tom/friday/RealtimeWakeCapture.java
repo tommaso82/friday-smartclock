@@ -13,7 +13,6 @@ import android.media.AudioTimestamp;
 import android.os.Debug;
 import android.os.Process;
 import android.os.SystemClock;
-import io.homeassistant.companion.android.microwakeword.MicroWakeWord;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
@@ -36,12 +35,9 @@ final class RealtimeWakeCapture {
     private final WakeTrial trial;
     private final ConversationController conversation;
     private final int source,profile,channel,rate,channels,blockFrames,blockSamples,blockBytes;
-    private final float cutoff;
-    private final int window;
-    private final ByteBuffer model;
-    private final boolean detailed,rapid;
-    private final RapidWakeGate gate;
-    private boolean checkedResetAllowed;
+    private final WakeEngineFactory engineFactory;
+    private final boolean detailed;
+    private volatile String engineSummary="";
     private volatile long timestampRejected,timestampErrors;
     private volatile String timestampReason="none";
     private final WakeBlockQueue queue;
@@ -58,26 +54,20 @@ final class RealtimeWakeCapture {
     private Thread reader,control;
     private WakeEffects effects;
     private WakeMonitor monitor;
-    private long engine;
+    private WakeEngine engine;
 
     RealtimeWakeCapture(Context c,BooleanSupplier stopped,Runnable ready,Consumer<String> log,
             Consumer<Boolean> policy,WakeTrial trial,int source,int profile,int channel,
-            ByteBuffer model,float cutoff,int window){
-        this(c,stopped,ready,log,policy,trial,source,profile,channel,model,cutoff,window,null);
-    }
-    RealtimeWakeCapture(Context c,BooleanSupplier stopped,Runnable ready,Consumer<String> log,
-            Consumer<Boolean> policy,WakeTrial trial,int source,int profile,int channel,
-            ByteBuffer model,float cutoff,int window,ConversationController conversation){
+            WakeEngineFactory engineFactory,ConversationController conversation){
         this.context=c;this.stopped=stopped;this.ready=ready;this.log=log;this.policy=policy;this.trial=trial;
-        this.conversation=conversation;
+        this.conversation=conversation;this.engineFactory=engineFactory;
         if(conversation!=null&&(trial!=null||profile!=WakeCaptureOptions.NATIVE))
             throw new IllegalArgumentException("Persistent capture requires native profile");
-        this.source=source;this.profile=profile;this.channel=channel;this.model=model;this.cutoff=cutoff;this.window=window;
+        this.source=source;this.profile=profile;this.channel=channel;
         rate=WakeCaptureOptions.rate(profile);channels=WakeCaptureOptions.channels(profile);
         blockFrames=rate/50;blockSamples=blockFrames*channels;blockBytes=blockSamples*2;
         queue=new WakeBlockQueue(QUEUE_BLOCKS,blockSamples);
         audio=(AudioManager)c.getSystemService(Context.AUDIO_SERVICE);
-        rapid=FridayPrefs.rapidWake(c);gate=new RapidWakeGate(window,cutoff);
         detailed=log!=null&&(trial!=null||FridayPrefs.wakeDiagnostics(c));
     }
     private boolean active(){return !closing&&!muted&&!stopped.getAsBoolean()&&failure==null;}
@@ -95,20 +85,17 @@ final class RealtimeWakeCapture {
     private void invalidateQueue(String reason){queue.invalidate();invalidateConversation(reason);}
     private void discard(WakeBlockQueue.Block b){queue.discard(b);invalidateConversation("stale_pcm");}
     private void fail(String reason){if(failure==null)failure=reason;queue.close();invalidateConversation(reason);}
-    private void newEngine(){
-        if(engine!=0){long old=engine;engine=0;MicroWakeWord.nativeDestroy(old);}
-        engine=MicroWakeWord.nativeCreate(model,16000,10,cutoff,window);
-        if(engine==0)throw new IllegalStateException("Wake engine unavailable");
-        if(rapid)MicroWakeWord.nativeEnableRawStream(engine);
-        gate.reset();
+    private void closeEngine(){
+        WakeEngine old=engine;engine=null;if(old!=null)old.close();
     }
-    private void resetEngine(){
-        if(checkedResetAllowed&&engine!=0&&MicroWakeWord.nativeResetChecked(engine)){gate.reset();emit("wake_reset method=in_place");}
-        else {newEngine();emit("wake_reset method=recreate");}
+    private void newEngine()throws Exception{
+        closeEngine();engine=engineFactory.create();engineSummary=engine.configSummary();
+    }
+    private void resetEngine()throws Exception{
+        if(engine!=null&&engine.resetInPlace())emit("wake_reset method=in_place "+engineSummary);
+        else {newEngine();emit("wake_reset method=recreate "+engineSummary);}
     }
     boolean listen(String selected) throws Exception {
-        // All three models use checked reset, retaining recreation if native reset fails.
-        checkedResetAllowed="friday".equals(selected)||"nabu".equals(selected)||"jarvis".equals(selected);
         try {
             if(!active()||audio.isMicrophoneMute())return false;
             newEngine();
@@ -175,7 +162,7 @@ final class RealtimeWakeCapture {
             if(reader!=null&&reader.isAlive()){join(reader,500);if(reader.isAlive())emit("capture_reader_stop_timeout");}
             if(control!=null&&control.isAlive())emit("capture_control_stop_timeout");
             if(conversation!=null)conversation.shutdown();
-            if(engine!=0){MicroWakeWord.nativeDestroy(engine);engine=0;}
+            closeEngine();
             emit("capture_stopped profile="+WakeCaptureOptions.name(profile)+" muted="+muted+" read_frames="+framesRead+
                 " dropped_blocks="+queue.droppedBlocks()+" dropped_samples="+queue.droppedSamples()+
                 " discontinuities="+queue.discontinuities()+" overflows="+queue.overflows()+" stale_blocks="+queue.staleBlocks());
@@ -259,7 +246,7 @@ final class RealtimeWakeCapture {
     private void controlLoop(String format,String selected){
         try{
             emit("capture_started "+format+" routed="+WakeWordListener.routed(recorder));
-            emit("wake_config model="+selected+" threshold="+cutoff+" effective_threshold="+((int)(cutoff*255f)/255f)+
+            emit("wake_config model="+selected+" "+engineSummary+
                 " "+effects.snapshot(recorder)+" active="+WakeWordListener.activeRecordings(context));
             String lastPolicy=null;long announced=-1,announcedSerial=-1,observedEpoch=-1,nextReport=SystemClock.elapsedRealtime()+1000;
             while(active()){
@@ -306,7 +293,7 @@ final class RealtimeWakeCapture {
                     if(monitor!=null&&monitor.due(now)){
                         String details="profile="+WakeCaptureOptions.name(profile)+" source="+source+" session="+recorder.getAudioSessionId()+
                             " reader_nice="+(readerPriority==Integer.MAX_VALUE?"n/d":Integer.toString(readerPriority))+" raw_frame_rate="+Math.round(rateMeasured)+" rate_valid="+rateValid()+" read_frames="+framesRead+
-                            " rapid="+rapid+" timestamp_updates="+timestampUpdates+" timestamp_rejected="+timestampRejected+" timestamp_errors="+timestampErrors+" timestamp_reason="+timestampReason+" timestamp_drift_us="+driftNs/1000L+
+                            " "+engineSummary+" timestamp_updates="+timestampUpdates+" timestamp_rejected="+timestampRejected+" timestamp_errors="+timestampErrors+" timestamp_reason="+timestampReason+" timestamp_drift_us="+driftNs/1000L+
                             " short_reads="+shortReads+" zero_reads="+zeroReads+" queued_blocks="+queue.size()+
                             " queue_high_water="+queue.highWater()+" dropped_blocks="+queue.droppedBlocks()+
                             " dropped_samples="+queue.droppedSamples()+" discontinuities="+queue.discontinuities()+
@@ -390,15 +377,14 @@ final class RealtimeWakeCapture {
                         continue;
                     }
                 }
-                boolean hit=MicroWakeWord.nativeProcessAudio(engine,frame);
-                int raw=rapid?MicroWakeWord.nativeLastRaw(engine):-1;
                 // Keep inference running during startup, but never accept a hit before rate validation.
-                if(rapid)hit=gate.step(raw,rateValid());
+                boolean hit=engine.process(frame,rateValid());
                 long finished=System.nanoTime();
-                if(detailed)metrics.inference(finished-begin);
+                boolean inferred=engine.ranInferenceOnLastFrame();
+                if(detailed&&inferred)metrics.inference(finished-begin);
                 if(!active()||!queue.current(b.epoch))break;
-                float score=rapid?(raw<0?-1f:gate.lastScore()):MicroWakeWord.nativeLastWindowMean(engine);
-                int ignore=rapid?(gate.ready()?0:-1):MicroWakeWord.nativeLastIgnoreWindows(engine);
+                float score=inferred?engine.lastScore():-1f;
+                int ignore=engine.lastIgnoreWindows();
                 if(score>=0&&ignore>=0&&rateValid())readyEpoch=b.epoch;
                 if(hit&&!rateValid()){emit("wake_rejected rate_unverified");invalidateQueue("rate_unverified");break;}
                 // Reject a candidate whose frame became stale while inference was running.
@@ -411,7 +397,7 @@ final class RealtimeWakeCapture {
                     if(!active()||!queue.current(b.epoch))break;
                     long accepted=System.nanoTime();
                     if(accepted-frameEnqueued>MAX_WAIT_NS||(frameAnchored&&accepted-frameTime>MAX_PCM_AGE_NS)){discard(b);break;}
-                    emit("wake_hit epoch="+b.epoch+" score="+score+" pcm_age_ms="+Math.max(0,(accepted-frameTime)/1_000_000L)+
+                    emit("wake_hit "+engineSummary+" epoch="+b.epoch+" score="+score+" infer_ms="+((finished-begin)/1_000_000.0)+" pcm_age_ms="+Math.max(0,(accepted-frameTime)/1_000_000L)+
                         " timestamp="+(frameAnchored?"hardware":"estimated")+" wait_ms="+(accepted-frameEnqueued)/1_000_000L);
                 }
                 if(monitor!=null)monitor.frame(frame,score,ignore,silenced);

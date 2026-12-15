@@ -45,6 +45,7 @@ final class RealtimeWakeMetrics {
         return "wait_p50_ms="+ms(wp50)+" wait_p95_ms="+ms(wp95)+" wait_p99_ms="+ms(wp99)+" wait_max_ms="+ms(wmax)+
             " pcm_age_p95_ms="+ms(pp95)+" anchored_blocks="+a+" estimated_blocks="+e+
             " input_frames="+n+" worker_cpu_ms="+cpu/1_000_000L+" process_avg_us="+(f==0?0:total/f/1000L)+
-            " process_max_us="+max/1000L+stereo;
+            " process_max_us="+max/1000L+" inference_count="+f+" infer_ms="+(f==0?0:total/(f*1_000_000.0))+
+            " infer_max_ms="+max/1_000_000.0+stereo;
     }
 }

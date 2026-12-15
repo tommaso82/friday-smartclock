@@ -6,7 +6,28 @@ final class FridayPrefs {
     static SharedPreferences get(Context c){return c.getSharedPreferences("friday_prefs",Context.MODE_PRIVATE);}
     static String key(Context c){return get(c).getString("key","");}
     static String model(Context c){return get(c).getString("model",GeminiProtocol.DEFAULT_MODEL);}
-    static String wake(Context c){return WakeOptions.id(WakeOptions.index(get(c).getString("wake","friday")));}
+    static String wakeEngine(Context c){
+        try{return WakeOptions.engine(get(c).getString("wake_engine",WakeOptions.ENGINE_OWW));}
+        catch(ClassCastException e){return WakeOptions.ENGINE_OWW;}
+    }
+    static String microWake(Context c){
+        try{return WakeOptions.model(WakeOptions.ENGINE_MICRO,get(c).getString("wake","friday"));}
+        catch(ClassCastException e){return "friday";}
+    }
+    static String owwWake(Context c){
+        try{return WakeOptions.model(WakeOptions.ENGINE_OWW,get(c).getString("oww_wake",microWake(c)));}
+        catch(ClassCastException e){return "friday";}
+    }
+    static String wake(Context c){return wake(c,wakeEngine(c));}
+    static String wake(Context c,String engine){return WakeOptions.ENGINE_MICRO.equals(engine)?microWake(c):owwWake(c);}
+    static int owwCutoff(Context c,String model){
+        try{return WakeOptions.cutoff(get(c).getInt("oww_cutoff_"+WakeOptions.owwId(WakeOptions.owwIndex(model)),0));}
+        catch(ClassCastException e){return 0;}
+    }
+    static int owwPatience(Context c){
+        try{return WakeOptions.owwPatience(get(c).getInt("oww_patience",2));}
+        catch(ClassCastException e){return 2;}
+    }
     static String voice(Context c){String v=get(c).getString("voice",GeminiProtocol.DEFAULT_VOICE);return GeminiProtocol.validVoice(v)?v:GeminiProtocol.DEFAULT_VOICE;}
     static int wakeSource(Context c){return AudioSourceOptions.sanitize(get(c).getInt("wake_source",7));}
     static int liveSource(Context c){return AudioSourceOptions.sanitize(get(c).getInt("live_source",AudioSourceOptions.DEFAULT));}
@@ -60,5 +81,5 @@ final class FridayPrefs {
     }
     static boolean webSearch(Context c){return get(c).getBoolean("web_search",false);}
     static boolean timed(Context c){return get(c).getBoolean("timed",false);}
-    static String wakeLabel(Context c){return WakeOptions.label(wake(c));}
+    static String wakeLabel(Context c){String engine=wakeEngine(c);return WakeOptions.engineLabel(engine,wake(c,engine));}
 }
