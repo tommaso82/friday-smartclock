@@ -90,23 +90,29 @@ jobs:
             app/src/test/native/fvad_smoke.c -o "$RUNNER_TEMP/fvad-smoke"
           "$RUNNER_TEMP/fvad-smoke"
           echo "libfvad smoke test passed"
+      - name: Set up host TFLite validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install host TFLite 2.16.1
+        run: python3 -m pip install tensorflow-cpu==2.16.1 numpy==1.26.4
       - name: Test and build debug APK
         run: bash gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:assembleDebug
       - name: Verify APK and create checksum
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/friday-0.8.0.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/friday-0.8.0.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/friday-0.8.0.apk | tee dist/apk-info.txt
+          cp app/build/outputs/apk/debug/app-debug.apk dist/friday-0.8.1.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/friday-0.8.1.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/friday-0.8.1.apk | tee dist/apk-info.txt
           grep -F "package: name='tom.friday'" dist/apk-info.txt
-          unzip -Z1 dist/friday-0.8.0.apk | grep -Fx 'lib/armeabi-v7a/libmicrowakeword.so'
-          unzip -Z1 dist/friday-0.8.0.apk | grep -Fx 'assets/wakeword/hey_friday.b64'
-          unzip -Z1 dist/friday-0.8.0.apk | grep -Fx 'assets/wakeword/okay_nabu.tflite'
-          unzip -p dist/friday-0.8.0.apk assets/wakeword/hey_jarvis.b64 | base64 -d > "$RUNNER_TEMP/hey_jarvis.tflite"
+          unzip -Z1 dist/friday-0.8.1.apk | grep -Fx 'lib/armeabi-v7a/libmicrowakeword.so'
+          unzip -Z1 dist/friday-0.8.1.apk | grep -Fx 'assets/wakeword/hey_friday.b64'
+          unzip -Z1 dist/friday-0.8.1.apk | grep -Fx 'assets/wakeword/okay_nabu.tflite'
+          unzip -p dist/friday-0.8.1.apk assets/wakeword/hey_jarvis.b64 | base64 -d > "$RUNNER_TEMP/hey_jarvis.tflite"
           test "$(git hash-object "$RUNNER_TEMP/hey_jarvis.tflite")" = 0075302434cc72a460ced0b8f6c09c69214e5cf0
-          unzip -Z1 dist/friday-0.8.0.apk | grep -Fx 'assets/wakeword/LICENSE-hey-jarvis.txt'
-          unzip -p dist/friday-0.8.0.apk lib/armeabi-v7a/libmicrowakeword.so > "$RUNNER_TEMP/wake-engine.so"
+          unzip -Z1 dist/friday-0.8.1.apk | grep -Fx 'assets/wakeword/LICENSE-hey-jarvis.txt'
+          unzip -p dist/friday-0.8.1.apk lib/armeabi-v7a/libmicrowakeword.so > "$RUNNER_TEMP/wake-engine.so"
           readelf -h "$RUNNER_TEMP/wake-engine.so" | grep -E 'Machine:.*ARM'
           grep -aFq 'nativeLastWindowMean' "$RUNNER_TEMP/wake-engine.so"
           grep -aFq 'nativeLastIgnoreWindows' "$RUNNER_TEMP/wake-engine.so"
@@ -115,28 +121,63 @@ jobs:
           grep -aFq 'Java_tom_friday_WebRtcVad_nativeProcess' "$RUNNER_TEMP/wake-engine.so"
           grep -aFq 'Java_tom_friday_WebRtcVad_nativeCreate' "$RUNNER_TEMP/wake-engine.so"
           grep -aFq 'Java_tom_friday_WebRtcVad_nativeDestroy' "$RUNNER_TEMP/wake-engine.so"
-          grep -F "versionCode='13'" dist/apk-info.txt
-          grep -F "versionName='0.8.0-alpha'" dist/apk-info.txt
-          unzip -Z1 dist/friday-0.8.0.apk | grep -Fx 'assets/licenses/libfvad-LICENSE.txt'
+          grep -F "versionCode='14'" dist/apk-info.txt
+          grep -F "versionName='0.8.1-alpha'" dist/apk-info.txt
+          unzip -Z1 dist/friday-0.8.1.apk | grep -Fx 'assets/licenses/libfvad-LICENSE.txt'
           for file in app/src/main/assets/wakeword/* app/src/main/assets/licenses/*; do
             entry="${file#app/src/main/}"
-            unzip -p dist/friday-0.8.0.apk "$entry" | cmp - "$file"
+            unzip -p dist/friday-0.8.1.apk "$entry" | cmp - "$file"
           done
-          unzip -Z1 dist/friday-0.8.0.apk | grep -Fx 'lib/armeabi-v7a/libtensorflowlite_jni.so'
-          unzip -p dist/friday-0.8.0.apk lib/armeabi-v7a/libtensorflowlite_jni.so > "$RUNNER_TEMP/tflite-jni.so"
+          unzip -Z1 dist/friday-0.8.1.apk | grep -Fx 'lib/armeabi-v7a/libtensorflowlite_jni.so'
+          unzip -p dist/friday-0.8.1.apk lib/armeabi-v7a/libtensorflowlite_jni.so > "$RUNNER_TEMP/tflite-jni.so"
           readelf -h "$RUNNER_TEMP/tflite-jni.so" | grep -E 'Machine:.*ARM'
           python3 - <<'PY'
           import hashlib, json, pathlib, zipfile
+          import numpy as np
+          import tensorflow as tf
+          from tensorflow.lite.python import schema_py_generated as schema
           root = pathlib.Path("app/src/main/assets/openwakeword")
           expected = {
-              "melspectrogram.tflite": (1092516, "96fa0adccb6e8cf95cb14465409a1a2898ee4a96a85bb9ed3c7eb0e68bf163e8"),
+              "melspectrogram.tflite": (1092712, "f1d97f9a359eca6339407204de506d875cb6563ee85330c10a605f5082f31024"),
               "embedding_model.tflite": (1330312, "c0aea21eb84a4ce90a08c870da41b7a7173b45269e6a3207c71d67c40f3a59d8"),
               "hey_jarvis_v0.1.tflite": (1278912, "14bff778604985e1b5c19f0f7bbe477a69cf281d8db34b232b3b972411f710e2"),
               "hey_friday.tflite": (206748, "eb127d82d884a1ef4167b455ec67682bf362b9de3e232c3f8d544a5e6ab4cb8b"),
           }
+          mel_bytes = (root / "melspectrogram.tflite").read_bytes()
+          mel = schema.Model.GetRootAsModel(mel_bytes, 0)
+          assert mel.SubgraphsLength() == 1
+          graph = mel.Subgraphs(0)
+          assert graph.InputsLength() == graph.OutputsLength() == 1
+          assert graph.Inputs(0) == 0 and graph.Outputs(0) == 40
+          for i in range(graph.TensorsLength()):
+              tensor = graph.Tensors(i)
+              shape = [tensor.Shape(j) for j in range(tensor.ShapeLength())]
+              signature = [tensor.ShapeSignature(j) for j in range(tensor.ShapeSignatureLength())]
+              assert all(d > 0 for d in shape), (i, shape)
+              assert all(d > 0 for d in signature), (i, signature)
+              assert not signature or signature == shape, (i, shape, signature)
+          assert list(graph.Tensors(0).ShapeAsNumpy()) == [1, 1760]
+          assert list(graph.Tensors(40).ShapeAsNumpy()) == [1, 1, 8, 32]
+          model_shapes = {
+              "melspectrogram.tflite": ([1, 1760], [1, 1, 8, 32]),
+              "embedding_model.tflite": ([1, 76, 32, 1], [1, 1, 1, 96]),
+              "hey_jarvis_v0.1.tflite": ([1, 16, 96], [1, 1]),
+              "hey_friday.tflite": ([1, 16, 96], [1, 1]),
+          }
+          for name, (input_shape, output_shape) in model_shapes.items():
+              interpreter = tf.lite.Interpreter(model_path=str(root / name), num_threads=1)
+              interpreter.allocate_tensors()
+              inp, out = interpreter.get_input_details()[0], interpreter.get_output_details()[0]
+              assert inp["shape"].tolist() == input_shape and inp["dtype"] == np.float32, name
+              assert out["shape"].tolist() == output_shape and out["dtype"] == np.float32, name
+              interpreter.set_tensor(inp["index"], np.zeros(input_shape, dtype=np.float32))
+              interpreter.invoke()
+              result = interpreter.get_tensor(out["index"])
+              assert list(result.shape) == output_shape and np.isfinite(result).all(), name
+              print("OWW NO RESIZE SMOKE OK:", name, result.shape)
           manifest = json.loads((root / "provenance.json").read_text())
           assert {m["name"]: (m["size"], m["sha256"]) for m in manifest["models"]} == expected
-          with zipfile.ZipFile("dist/friday-0.8.0.apk") as apk:
+          with zipfile.ZipFile("dist/friday-0.8.1.apk") as apk:
               libs = [n for n in apk.namelist() if n.startswith("lib/") and n.endswith(".so")]
               assert all(n.startswith("lib/armeabi-v7a/") for n in libs), libs
               assert not any("flex" in n.lower() or "tensorflowlite_gpu" in n.lower() or "onnxruntime" in n.lower() for n in libs), libs
@@ -153,11 +194,11 @@ jobs:
               for name in ("LICENSE-openwakeword.txt", "LICENSE-hey-friday.txt", "NOTICE-models.txt", "provenance.json"):
                   assert apk.read("assets/openwakeword/" + name) == (root / name).read_bytes(), name
           PY
-          (cd dist && sha256sum friday-0.8.0.apk > SHA256SUMS)
+          (cd dist && sha256sum friday-0.8.1.apk > SHA256SUMS)
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: friday-0.8.0-arm32
+          name: friday-0.8.1-arm32
           path: dist/
           if-no-files-found: error
           retention-days: 30

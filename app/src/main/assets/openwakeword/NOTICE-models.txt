@@ -3,7 +3,9 @@ https://github.com/dscripka/openWakeWord/tree/v0.5.1
 Code: Apache-2.0 (LICENSE-openwakeword.txt).
 Upstream README: pretrained models CC BY-NC-SA 4.0 International.
 License text: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
-Models unchanged. Noncommercial use; preserve attribution and share-alike terms.
+MEL tensor shape metadata fixed for input [1, 1760] and output [1, 1, 8, 32]; weights and operators unchanged. Other models unchanged. Noncommercial use; preserve attribution and share-alike terms.
 Google speech embedding backbone attribution: https://tfhub.dev/google/speech_embedding/1 (Apache-2.0 according to upstream README).
 Hey Friday: Florian Wartner collection, repository MIT (LICENSE-hey-friday.txt); underlying training data licensing not independently verified.
 See provenance.json for binary sources, hashes and attribution.
+Static MEL size: 1092712 bytes; SHA256: f1d97f9a359eca6339407204de506d875cb6563ee85330c10a605f5082f31024
+Upstream MEL SHA256: 96fa0adccb6e8cf95cb14465409a1a2898ee4a96a85bb9ed3c7eb0e68bf163e8

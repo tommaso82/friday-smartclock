@@ -33,8 +33,11 @@ final class OpenWakeWordEngine implements WakeEngine,OpenWakeWordPipeline.Backen
             melInterpreter=new Interpreter(melModel,options());
             embInterpreter=new Interpreter(embModel,options());
             clsInterpreter=new Interpreter(clsModel,options());
-            melInterpreter.resizeInput(0,new int[]{1,1760});melInterpreter.allocateTensors();
-            embInterpreter.resizeInput(0,new int[]{1,76,32,1});embInterpreter.allocateTensors();
+            melInterpreter.allocateTensors();embInterpreter.allocateTensors();
+            if(!Arrays.equals(melInterpreter.getInputTensor(0).shape(),new int[]{1,1760}))
+                throw new IllegalArgumentException("OWW mel input shape");
+            if(!Arrays.equals(embInterpreter.getInputTensor(0).shape(),new int[]{1,76,32,1}))
+                throw new IllegalArgumentException("OWW embedding input shape");
             int[] shape=clsInterpreter.getInputTensor(0).shape();
             if(shape.length!=3||shape[0]!=1||shape[2]!=96||shape[1]<1||shape[1]>64)
                 throw new IllegalArgumentException("OWW classifier input shape");
@@ -47,13 +50,16 @@ final class OpenWakeWordEngine implements WakeEngine,OpenWakeWordPipeline.Backen
             clsInput=clsIn.asFloatBuffer();clsOutput=clsOut.asFloatBuffer();
             melArgs=new Object[]{melIn};embArgs=new Object[]{embIn};clsArgs=new Object[]{clsIn};
             melResults=Collections.singletonMap(0,melOut);embResults=Collections.singletonMap(0,embOut);clsResults=Collections.singletonMap(0,clsOut);
-            // Materialize dynamic output dimensions with one initialization-only pass.
-            melIn.rewind();melInterpreter.run(melIn,null);
+            // Static output shapes are known after allocation; no warm-up inference is needed.
             check(melInterpreter.getOutputTensor(0),256,"mel output");
             if(!Arrays.equals(melInterpreter.getOutputTensor(0).shape(),new int[]{1,1,8,32}))
                 throw new IllegalArgumentException("OWW mel output shape");
-            embIn.rewind();embInterpreter.run(embIn,null);check(embInterpreter.getOutputTensor(0),96,"embedding output");
-            clsIn.rewind();clsInterpreter.run(clsIn,null);check(clsInterpreter.getOutputTensor(0),1,"classifier output");
+            check(embInterpreter.getOutputTensor(0),96,"embedding output");
+            if(!Arrays.equals(embInterpreter.getOutputTensor(0).shape(),new int[]{1,1,1,96}))
+                throw new IllegalArgumentException("OWW embedding output shape");
+            check(clsInterpreter.getOutputTensor(0),1,"classifier output");
+            if(!Arrays.equals(clsInterpreter.getOutputTensor(0).shape(),new int[]{1,1}))
+                throw new IllegalArgumentException("OWW classifier output shape");
             summary="engine=openwakeword threshold="+cutoff+" effective_threshold="+cutoff+" patience="+patience+" threads=1 emb_frames="+frames;
             pipeline=new OpenWakeWordPipeline(this,frames,cutoff,patience);
         }catch(Exception|LinkageError e){close();throw e;}
