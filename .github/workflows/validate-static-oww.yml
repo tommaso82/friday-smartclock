@@ -1,0 +1,26 @@
+name: Validate static OWW MEL
+on:
+  push:
+    branches: [lab/oww-static-0.8.1]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install tensorflow-cpu==2.16.1 numpy==1.26.4
+      - run: python tools/verify_static_oww_mel.py
+      - name: Save verified asset to laboratory branch only
+        run: |
+          set -euxo pipefail
+          test "$GITHUB_REF" = refs/heads/lab/oww-static-0.8.1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/openwakeword/melspectrogram.tflite app/src/main/assets/openwakeword/provenance.json app/src/main/assets/openwakeword/NOTICE-models.txt
+          git commit -m "Verify and freeze OWW MEL tensor shapes for 1760 samples"
+          git push origin HEAD:refs/heads/lab/oww-static-0.8.1
