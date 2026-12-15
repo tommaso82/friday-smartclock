@@ -1,16 +1,32 @@
 {
   "upstream": "https://github.com/dscripka/openWakeWord/tree/v0.5.1",
   "code_license": "Apache-2.0",
-  "notice": "Upstream v0.5.1 README specifies CC BY-NC-SA 4.0 for included pretrained models. The Google speech embedding backbone is described as Apache-2.0; retain the more restrictive upstream model notice pending clarification. Friday collection repository license is MIT; no separate training-data license verified. All binary files unmodified. First three obtained from byte-identical rhasspy mirror; SHA-256 verified against upstream LFS and requested digests.",
+  "notice": "Upstream v0.5.1 README specifies CC BY-NC-SA 4.0 for included pretrained models. The Google speech embedding backbone is described as Apache-2.0; retain the more restrictive upstream model notice pending clarification. Friday collection repository license is MIT; no separate training-data license verified. Only MEL tensor shape metadata changed; other binary files unmodified. First three obtained from byte-identical rhasspy mirror; SHA-256 verified against upstream LFS and requested digests.",
   "models": [
     {
       "name": "melspectrogram.tflite",
-      "size": 1092516,
-      "sha256": "96fa0adccb6e8cf95cb14465409a1a2898ee4a96a85bb9ed3c7eb0e68bf163e8",
-      "git_blob": "e290399ee8635d9b49b2191b1001bde13ab4a506",
+      "size": 1092712,
+      "sha256": "f1d97f9a359eca6339407204de506d875cb6563ee85330c10a605f5082f31024",
+      "git_blob": "41a2664c6213e53b5fca241168346d42acdb167b",
       "url": "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.tflite",
       "retrieved_from": "https://github.com/rhasspy/pyopen-wakeword/blob/main/pyopen_wakeword/models/melspectrogram.tflite",
-      "license": "CC-BY-NC-SA-4.0 (upstream model notice)"
+      "license": "CC-BY-NC-SA-4.0 (upstream model notice)",
+      "upstream_sha256": "96fa0adccb6e8cf95cb14465409a1a2898ee4a96a85bb9ed3c7eb0e68bf163e8",
+      "upstream_size": 1092516,
+      "modification": "Static tensor shapes for input [1, 1760], output [1, 1, 8, 32]; original operators and weights retained.",
+      "verification": {
+        "tensorflow": "2.16.1",
+        "max_abs_error": 0.0,
+        "inputs": [
+          "seeded uniform PCM",
+          "440 Hz sine",
+          "zero"
+        ],
+        "delegate_modes": [
+          "default",
+          "none"
+        ]
+      }
     },
     {
       "name": "embedding_model.tflite",
