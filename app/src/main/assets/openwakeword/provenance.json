@@ -1,0 +1,43 @@
+{
+  "upstream": "https://github.com/dscripka/openWakeWord/tree/v0.5.1",
+  "code_license": "Apache-2.0",
+  "notice": "Upstream v0.5.1 README specifies CC BY-NC-SA 4.0 for included pretrained models. The Google speech embedding backbone is described as Apache-2.0; retain the more restrictive upstream model notice pending clarification. Friday collection repository license is MIT; no separate training-data license verified. All binary files unmodified. First three obtained from byte-identical rhasspy mirror; SHA-256 verified against upstream LFS and requested digests.",
+  "models": [
+    {
+      "name": "melspectrogram.tflite",
+      "size": 1092516,
+      "sha256": "96fa0adccb6e8cf95cb14465409a1a2898ee4a96a85bb9ed3c7eb0e68bf163e8",
+      "git_blob": "e290399ee8635d9b49b2191b1001bde13ab4a506",
+      "url": "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.tflite",
+      "retrieved_from": "https://github.com/rhasspy/pyopen-wakeword/blob/main/pyopen_wakeword/models/melspectrogram.tflite",
+      "license": "CC-BY-NC-SA-4.0 (upstream model notice)"
+    },
+    {
+      "name": "embedding_model.tflite",
+      "size": 1330312,
+      "sha256": "c0aea21eb84a4ce90a08c870da41b7a7173b45269e6a3207c71d67c40f3a59d8",
+      "git_blob": "d3c3bed9d4db5566b1a23f4253022c5a6220852f",
+      "url": "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.tflite",
+      "retrieved_from": "https://github.com/rhasspy/pyopen-wakeword/blob/main/pyopen_wakeword/models/embedding_model.tflite",
+      "license": "CC-BY-NC-SA-4.0 (upstream model notice)"
+    },
+    {
+      "name": "hey_jarvis_v0.1.tflite",
+      "size": 1278912,
+      "sha256": "14bff778604985e1b5c19f0f7bbe477a69cf281d8db34b232b3b972411f710e2",
+      "git_blob": "aafb0432a2302015cfc4c0db8a65711f712cc9b1",
+      "url": "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/hey_jarvis_v0.1.tflite",
+      "retrieved_from": "https://github.com/rhasspy/pyopen-wakeword/blob/main/pyopen_wakeword/models/hey_jarvis.tflite",
+      "license": "CC-BY-NC-SA-4.0 (upstream model notice)"
+    },
+    {
+      "name": "hey_friday.tflite",
+      "size": 206748,
+      "sha256": "eb127d82d884a1ef4167b455ec67682bf362b9de3e232c3f8d544a5e6ab4cb8b",
+      "git_blob": "680939f5d4fea0db245f06565d4cd3ecd657445b",
+      "url": "https://raw.githubusercontent.com/fwartner/home-assistant-wakewords-collection/main/en/hey_friday/hey_Friday!.tflite",
+      "retrieved_from": "https://github.com/fwartner/home-assistant-wakewords-collection/blob/main/en/hey_friday/hey_Friday!.tflite",
+      "license": "MIT (collection repository license)"
+    }
+  ]
+}
