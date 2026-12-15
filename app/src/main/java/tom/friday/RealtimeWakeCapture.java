@@ -59,7 +59,8 @@ final class RealtimeWakeCapture {
     RealtimeWakeCapture(Context c,BooleanSupplier stopped,Runnable ready,Consumer<String> log,
             Consumer<Boolean> policy,WakeTrial trial,int source,int profile,int channel,
             WakeEngineFactory engineFactory,ConversationController conversation){
-        this.context=c;this.stopped=stopped;this.ready=ready;this.log=log;this.policy=policy;this.trial=trial;
+        Context app=c==null?null:c.getApplicationContext();
+        this.context=app!=null?app:c;this.stopped=stopped;this.ready=ready;this.log=log;this.policy=policy;this.trial=trial;
         this.conversation=conversation;this.engineFactory=engineFactory;
         if(conversation!=null&&(trial!=null||profile!=WakeCaptureOptions.NATIVE))
             throw new IllegalArgumentException("Persistent capture requires native profile");
@@ -151,7 +152,8 @@ final class RealtimeWakeCapture {
                 if(muted||stopped.getAsBoolean())conversation.invalidate(muted?"mute":"service_stop");
                 else conversation.onCaptureDiscontinuity("capture_closed");
             }
-            if(muteReceiver!=null)try{context.unregisterReceiver(muteReceiver);}catch(RuntimeException ignored){}
+            BroadcastReceiver receiver=muteReceiver;muteReceiver=null;
+            if(receiver!=null)try{context.unregisterReceiver(receiver);}catch(RuntimeException ignored){}
             // The caller, not the UI thread, stops the blocking reader.
             if(recorder!=null)try{recorder.stop();}catch(RuntimeException ignored){}
             if(control!=null)control.interrupt();

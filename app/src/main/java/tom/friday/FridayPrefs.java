@@ -29,6 +29,37 @@ final class FridayPrefs {
         catch(ClassCastException e){return 2;}
     }
     static String voice(Context c){String v=get(c).getString("voice",GeminiProtocol.DEFAULT_VOICE);return GeminiProtocol.validVoice(v)?v:GeminiProtocol.DEFAULT_VOICE;}
+    static java.io.File personaFile(Context c){
+        java.io.File dir=c.getExternalFilesDir(null);
+        return dir==null?null:new java.io.File(dir,"persona.txt");
+    }
+    static String personaFilePath(Context c){
+        java.io.File f=personaFile(c);
+        return f==null?"Android/data/tom.friday/files/persona.txt":f.getAbsolutePath();
+    }
+    static String readPersonaFile(Context c){
+        java.io.File f=personaFile(c);
+        if(f==null||!f.isFile())return "";
+        try(java.io.FileInputStream in=new java.io.FileInputStream(f)){
+            byte[] buf=new byte[8192];int total=0,n;
+            while(total<buf.length&&(n=in.read(buf,total,buf.length-total))>0)total+=n;
+            return GeminiProtocol.sanitizePersona(new String(buf,0,total,java.nio.charset.StandardCharsets.UTF_8));
+        }catch(Exception ignored){return "";}
+    }
+    static String savedPersona(Context c){
+        try{return GeminiProtocol.sanitizePersona(get(c).getString("custom_persona",""));}
+        catch(ClassCastException e){return "";}
+    }
+    static String effectivePersona(Context c){
+        String file=readPersonaFile(c);
+        if(!file.isEmpty())return file;
+        String ui=savedPersona(c);
+        return ui.isEmpty()?GeminiProtocol.defaultPersona(wake(c)):ui;
+    }
+    static String personaSource(Context c){
+        if(!readPersonaFile(c).isEmpty())return "file";
+        return savedPersona(c).isEmpty()?"default":"ui";
+    }
     static int wakeSource(Context c){return AudioSourceOptions.sanitize(get(c).getInt("wake_source",7));}
     static int liveSource(Context c){return AudioSourceOptions.sanitize(get(c).getInt("live_source",AudioSourceOptions.DEFAULT));}
     static int wakeProfile(Context c){return WakeCaptureOptions.profile(get(c).getInt("wake_profile",WakeCaptureOptions.NATIVE));}

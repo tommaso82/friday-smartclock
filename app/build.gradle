@@ -14,8 +14,8 @@ android {
         applicationId 'tom.friday'
         minSdk 27
         targetSdk 29
-        versionCode 14
-        versionName '0.8.1-alpha'
+        versionCode 15
+        versionName '0.8.2-alpha'
     }
     androidResources { noCompress += 'tflite' }
     testOptions { unitTests.returnDefaultValues = true }

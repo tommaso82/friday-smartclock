@@ -4,11 +4,22 @@ import org.json.*;
 import static org.junit.Assert.*;
 public class DeviceToolsTest {
     @Test public void fixedVoiceAndAllowlist()throws Exception{
-        for(String voice:GeminiProtocol.VOICES){
+        assertEquals(GeminiProtocol.VOICES.length,GeminiProtocol.VOICE_LABELS.length);
+        assertEquals("Charon",GeminiProtocol.DEFAULT_VOICE);
+        assertEquals("Charon",GeminiProtocol.VOICES[0]);
+        boolean seenFemale=false;
+        for(int i=0;i<GeminiProtocol.VOICES.length;i++){
+            String voice=GeminiProtocol.VOICES[i];
+            String label=GeminiProtocol.VOICE_LABELS[i];
+            assertEquals(i,GeminiProtocol.voiceIndex(voice));
+            assertTrue(label.startsWith(voice+" "));
+            if(label.contains("(F)"))seenFemale=true;
+            else {assertTrue(label.contains("(M"));assertFalse("Male voice after female voice: "+voice,seenFemale);}
             JSONObject gen=GeminiProtocol.setup(GeminiProtocol.DEFAULT_MODEL,false,voice).getJSONObject("setup").getJSONObject("generationConfig");
             assertEquals(voice,gen.getJSONObject("speechConfig").getJSONObject("voiceConfig").getJSONObject("prebuiltVoiceConfig").getString("voiceName"));
         }
-        assertEquals("Kore",GeminiProtocol.setup(GeminiProtocol.DEFAULT_MODEL).getJSONObject("setup").getJSONObject("generationConfig").getJSONObject("speechConfig").getJSONObject("voiceConfig").getJSONObject("prebuiltVoiceConfig").getString("voiceName"));
+        assertTrue(seenFemale);
+        assertEquals("Charon",GeminiProtocol.setup(GeminiProtocol.DEFAULT_MODEL).getJSONObject("setup").getJSONObject("generationConfig").getJSONObject("speechConfig").getJSONObject("voiceConfig").getJSONObject("prebuiltVoiceConfig").getString("voiceName"));
         try{GeminiProtocol.setup(GeminiProtocol.DEFAULT_MODEL,false,"invalid");fail("invalid voice accepted");}catch(IllegalArgumentException expected){}
     }
     @Test public void nativeHotwordBooleanContract(){

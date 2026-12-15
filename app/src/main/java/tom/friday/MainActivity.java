@@ -13,13 +13,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class MainActivity extends Activity {
     private static final AtomicBoolean hotwordBusy=new AtomicBoolean();
-    private EditText key,model,lanPin;
+    private EditText key,model,persona,lanPin;
     private Spinner wake,owwWake,wakeEngine,owwFridayCutoff,owwJarvisCutoff,owwPatience;
     private LinearLayout microModelGroup,owwModelGroup,microCutoffGroup,owwCutoffGroup;
     private Spinner voice,wakeSource,liveSource,conversationMode,followupReply,followupContinue,followupMax;
     private CheckBox timed, wakeDiagnostics, rapidWake, listenCue, persistentAudio, webSearch,lanMedia,returnToClock,autostart;
     private Spinner fridayCutoff,nabuCutoff,jarvisCutoff,aec,ns,agc,wakeProfile,wakeChannel,cueVolume;
-    private TextView status,google;
+    private TextView status,google,personaHelp;
     private String pending;
     private final android.os.Handler lanRefreshHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable lanRefresh=()->{if(!isFinishing()&&!isDestroyed()&&status!=null)refresh();};
@@ -36,8 +36,20 @@ public final class MainActivity extends Activity {
         wake=picker(microModelGroup,"Wake word",WakeOptions.LABELS,WakeOptions.index(FridayPrefs.microWake(this)));
         owwWake=picker(owwModelGroup,"Wake word",WakeOptions.OWW_LABELS,WakeOptions.owwIndex(FridayPrefs.owwWake(this)));
         TextView voiceLabel=new TextView(this);voiceLabel.setText("Voce Gemini (dalla prossima sessione)");l.addView(voiceLabel);
-        voice=new Spinner(this);voice.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,GeminiProtocol.VOICES));
-        int selectedVoice=java.util.Arrays.asList(GeminiProtocol.VOICES).indexOf(FridayPrefs.voice(this));voice.setSelection(Math.max(0,selectedVoice));l.addView(voice);
+        voice=new Spinner(this);voice.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,GeminiProtocol.VOICE_LABELS));
+        int selectedVoice=GeminiProtocol.voiceIndex(FridayPrefs.voice(this));voice.setSelection(Math.max(0,selectedVoice));l.addView(voice);
+        TextView personaLabel=new TextView(this);personaLabel.setText("Prompt personalità (vuoto = default da wake word)");l.addView(personaLabel);
+        persona=new EditText(this);persona.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);persona.setMinLines(2);persona.setMaxLines(4);
+        persona.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(GeminiProtocol.MAX_PERSONA_CHARS)});
+        persona.setText(FridayPrefs.savedPersona(this));l.addView(persona);
+        LinearLayout personaRow=new LinearLayout(this);l.addView(personaRow);
+        button(personaRow,"Ripristina default",v->{
+            persona.setText("");
+            FridayPrefs.get(this).edit().remove("custom_persona").apply();
+            updatePersonaHelp();
+            Toast.makeText(this,"Prompt personalità ripristinato",Toast.LENGTH_SHORT).show();
+        });
+        personaHelp=new TextView(this);l.addView(personaHelp);
         conversationMode=picker(l,"Conversazione (dalla prossima sessione)",new String[]{"Essenziale","Naturale","Continuativa"},FridayPrefs.conversationMode(this).ordinal());
         followupReply=followupPicker(l,"Attesa dopo domanda",TurnPolicy.REPLY_CHOICES,FridayPrefs.followupReplySec(this),true);
         followupContinue=followupPicker(l,"Attesa follow-up normale",TurnPolicy.CONTINUE_CHOICES,FridayPrefs.followupContinueSec(this),true);
@@ -67,11 +79,15 @@ public final class MainActivity extends Activity {
         owwFridayCutoff=cutoffPicker(owwCutoffGroup,"Soglia openWakeWord · Hey Friday (default 50%)",FridayPrefs.owwCutoff(this,"friday"));
         owwJarvisCutoff=cutoffPicker(owwCutoffGroup,"Soglia openWakeWord · Hey Jarvis (default 50%)",FridayPrefs.owwCutoff(this,"jarvis"));
         owwPatience=picker(owwCutoffGroup,"Pazienza anti-TV (openWakeWord)",new String[]{"1 frame (80 ms · reattivo)","2 frame (160 ms · consigliato)","3 frame (240 ms · anti-TV forte)"},FridayPrefs.owwPatience(this)-1);
-        wakeEngine.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){updateWakeVisibility();}
-            public void onNothingSelected(AdapterView<?> parent){updateWakeVisibility();}
-        });
+        AdapterView.OnItemSelectedListener wakeChanged=new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){updateWakeVisibility();updatePersonaHelp();}
+            public void onNothingSelected(AdapterView<?> parent){updateWakeVisibility();updatePersonaHelp();}
+        };
+        wakeEngine.setOnItemSelectedListener(wakeChanged);
+        wake.setOnItemSelectedListener(wakeChanged);
+        owwWake.setOnItemSelectedListener(wakeChanged);
         updateWakeVisibility();
+        updatePersonaHelp();
         aec=effectPicker(l,"AEC wake",FridayPrefs.wakeEffect(this,"aec"));
         ns=effectPicker(l,"NS wake",FridayPrefs.wakeEffect(this,"ns"));
         agc=effectPicker(l,"AGC wake",FridayPrefs.wakeEffect(this,"agc"));
@@ -130,6 +146,17 @@ public final class MainActivity extends Activity {
         owwModelGroup.setVisibility(oww?View.VISIBLE:View.GONE);owwCutoffGroup.setVisibility(oww?View.VISIBLE:View.GONE);
         rapidWake.setVisibility(oww?View.GONE:View.VISIBLE);
     }
+    private String selectedWakeModel(){
+        boolean oww=WakeOptions.ENGINE_OWW.equals(WakeOptions.engineId(wakeEngine.getSelectedItemPosition()));
+        return oww?WakeOptions.owwId(owwWake.getSelectedItemPosition()):WakeOptions.id(wake.getSelectedItemPosition());
+    }
+    private void updatePersonaHelp(){
+        if(persona==null||personaHelp==null)return;
+        String wakeModel=selectedWakeModel();
+        persona.setHint("Default automatico: "+GeminiProtocol.defaultPersona(wakeModel));
+        boolean fileActive=!FridayPrefs.readPersonaFile(this).isEmpty();
+        personaHelp.setText((fileActive?"File attivo (sovrascrive UI): ":"Override opzionale da file: ")+FridayPrefs.personaFilePath(this)+" · Le regole dei comandi/tool restano sempre protette.");
+    }
     private Spinner followupPicker(LinearLayout layout,String name,int[] choices,int value,boolean seconds){
         String[] labels=new String[choices.length];int index=0;
         labels[0]=seconds?"Predefinita (da profilo)":"Predefinito (da profilo)";
@@ -175,7 +202,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();RadioPlayer.INSTANCE.mainVisible(true);if(status!=null)refresh();}
     @Override protected void onPause(){lanRefreshHandler.removeCallbacks(lanRefresh);RadioPlayer.INSTANCE.mainVisible(false);super.onPause();}
     @Override protected void onDestroy(){lanRefreshHandler.removeCallbacks(lanRefresh);super.onDestroy();}
-    private void refresh(){status.setText((FridayVoiceService.running?FridayVoiceService.status:"Assistente fermo")+"\nWake salvato: "+FridayPrefs.wakeLabel(this)+"\nPipeline: "+WakeCaptureOptions.name(FridayPrefs.wakeProfile(this))+" · "+WakeCaptureOptions.channelName(FridayPrefs.wakeChannel(this))+"\nAudio persistente: "+(FridayPrefs.persistentAudio(this)&&FridayPrefs.wakeProfile(this)==WakeCaptureOptions.NATIVE?"ON (sorgente wake condivisa)":"OFF (sorgenti separate)")+"\nSorgenti salvate: wake "+FridayPrefs.wakeSource(this)+" / Gemini legacy "+FridayPrefs.liveSource(this)+"\n"+FridayPrefs.get(this).getString("trial_result","")+"\nLAN media: "+FridayVoiceService.lanStatus());}
+    private void refresh(){updatePersonaHelp();status.setText((FridayVoiceService.running?FridayVoiceService.status:"Assistente fermo")+"\nWake salvato: "+FridayPrefs.wakeLabel(this)+"\nPrompt personalità: "+FridayPrefs.personaSource(this)+"\nPipeline: "+WakeCaptureOptions.name(FridayPrefs.wakeProfile(this))+" · "+WakeCaptureOptions.channelName(FridayPrefs.wakeChannel(this))+"\nAudio persistente: "+(FridayPrefs.persistentAudio(this)&&FridayPrefs.wakeProfile(this)==WakeCaptureOptions.NATIVE?"ON (sorgente wake condivisa)":"OFF (sorgenti separate)")+"\nSorgenti salvate: wake "+FridayPrefs.wakeSource(this)+" / Gemini legacy "+FridayPrefs.liveSource(this)+"\n"+FridayPrefs.get(this).getString("trial_result","")+"\nLAN media: "+FridayVoiceService.lanStatus());}
     private void hotword(Boolean desired,boolean restore){
         if(!hotwordBusy.compareAndSet(false,true)){google.setText("Ok Google: operazione in corso");return;}
         google.setText("Ok Google: verifica in corso…");
@@ -204,7 +231,7 @@ public final class MainActivity extends Activity {
         }else saveAndStart(action);
     }
     private void saveAndStart(String action){
-        FridayPrefs.get(this).edit().putString("key",key.getText().toString().trim()).putString("model",model.getText().toString().trim()).putString("voice",GeminiProtocol.VOICES[voice.getSelectedItemPosition()]).putString("conversation_mode",conversationMode.getSelectedItemPosition()==0?"essential":conversationMode.getSelectedItemPosition()==2?"continuous":"natural")
+        FridayPrefs.get(this).edit().putString("key",key.getText().toString().trim()).putString("model",model.getText().toString().trim()).putString("voice",GeminiProtocol.VOICES[voice.getSelectedItemPosition()]).putString("custom_persona",GeminiProtocol.sanitizePersona(persona.getText().toString())).putString("conversation_mode",conversationMode.getSelectedItemPosition()==0?"essential":conversationMode.getSelectedItemPosition()==2?"continuous":"natural")
             .putInt("followup_reply_sec",followupValue(followupReply,TurnPolicy.REPLY_CHOICES))
             .putInt("followup_continue_sec",followupValue(followupContinue,TurnPolicy.CONTINUE_CHOICES))
             .putInt("followup_max",followupValue(followupMax,TurnPolicy.MAX_CHOICES)).putBoolean("timed",timed.isChecked()).putBoolean("web_search",webSearch.isChecked()).putBoolean("lan_media_enabled",lanMedia.isChecked()).putBoolean("return_to_clock_on_idle",returnToClock.isChecked()).putBoolean("autostart_on_boot",autostart.isChecked())

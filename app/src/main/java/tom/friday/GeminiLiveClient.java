@@ -29,7 +29,7 @@ final class GeminiLiveClient implements VoiceSession {
     private static final int RATE=16000, OUTPUT_RATE=24000;
     private static final long SESSION_MS=8*60_000L;
     private final Context context;
-    private final String key,model,voiceName;
+    private final String key,model,voiceName,wakeModel,persona,personaSource;
     private final int captureSource;
     private final VoiceSession.Listener listener;
     private final FrameBus shared;
@@ -80,6 +80,7 @@ final class GeminiLiveClient implements VoiceSession {
             FrameBus shared,long sharedToken){
         this.context=context.getApplicationContext();this.key=key;this.model=model;this.listener=listener;
         this.timed=timed;this.webSearch=FridayPrefs.webSearch(this.context);this.tools=new DeviceTools(this.context,timed);this.voiceName=FridayPrefs.voice(this.context);
+        this.wakeModel=FridayPrefs.wake(this.context);this.persona=FridayPrefs.effectivePersona(this.context);this.personaSource=FridayPrefs.personaSource(this.context);
         this.captureSource=FridayPrefs.liveSource(this.context);this.shared=shared;this.sharedToken=sharedToken;
     }
     public void cancel(){cancelled=true;finish=true;}
@@ -226,10 +227,10 @@ final class GeminiLiveClient implements VoiceSession {
             socket.setSocketFactory(SSLSocketFactory.getDefault());
             if(!socket.connectBlocking(shared==null?12:2,TimeUnit.SECONDS))throw new IOException(socket.failure==null?"Connection timeout":socket.failure);
             phase="setup";
-            socket.captureJson(GeminiProtocol.setup(model,timed,voiceName,shared!=null,webSearch));
+            socket.captureJson(GeminiProtocol.setup(model,timed,voiceName,shared!=null,webSearch,persona,wakeModel));
             long setupDeadline=SystemClock.elapsedRealtime()+15000;
             while(!socket.next(setupDeadline,true).has("setupComplete")){}
-            event("gemini_connected","model="+model+" voice="+voiceName+" web_search="+webSearch);
+            event("gemini_connected","model="+model+" voice="+voiceName+" web_search="+webSearch+" persona="+personaSource);
             if(!joinStartup(cueThread)||!joinStartup(castThread))throw new IOException("Audio startup timeout");
             castAutoPaused=castPaused.get();castResultConsumed=true;
             if(cancelled)throw new IOException("Cancelled");
