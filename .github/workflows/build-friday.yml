@@ -102,17 +102,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/friday-0.8.2.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/friday-0.8.2.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/friday-0.8.2.apk | tee dist/apk-info.txt
+          cp app/build/outputs/apk/debug/app-debug.apk dist/friday-0.8.3.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/friday-0.8.3.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/friday-0.8.3.apk | tee dist/apk-info.txt
           grep -F "package: name='tom.friday'" dist/apk-info.txt
-          unzip -Z1 dist/friday-0.8.2.apk | grep -Fx 'lib/armeabi-v7a/libmicrowakeword.so'
-          unzip -Z1 dist/friday-0.8.2.apk | grep -Fx 'assets/wakeword/hey_friday.b64'
-          unzip -Z1 dist/friday-0.8.2.apk | grep -Fx 'assets/wakeword/okay_nabu.tflite'
-          unzip -p dist/friday-0.8.2.apk assets/wakeword/hey_jarvis.b64 | base64 -d > "$RUNNER_TEMP/hey_jarvis.tflite"
+          unzip -Z1 dist/friday-0.8.3.apk | grep -Fx 'lib/armeabi-v7a/libmicrowakeword.so'
+          unzip -Z1 dist/friday-0.8.3.apk | grep -Fx 'assets/wakeword/hey_friday.b64'
+          unzip -Z1 dist/friday-0.8.3.apk | grep -Fx 'assets/wakeword/okay_nabu.tflite'
+          unzip -p dist/friday-0.8.3.apk assets/wakeword/hey_jarvis.b64 | base64 -d > "$RUNNER_TEMP/hey_jarvis.tflite"
           test "$(git hash-object "$RUNNER_TEMP/hey_jarvis.tflite")" = 0075302434cc72a460ced0b8f6c09c69214e5cf0
-          unzip -Z1 dist/friday-0.8.2.apk | grep -Fx 'assets/wakeword/LICENSE-hey-jarvis.txt'
-          unzip -p dist/friday-0.8.2.apk lib/armeabi-v7a/libmicrowakeword.so > "$RUNNER_TEMP/wake-engine.so"
+          unzip -Z1 dist/friday-0.8.3.apk | grep -Fx 'assets/wakeword/LICENSE-hey-jarvis.txt'
+          unzip -p dist/friday-0.8.3.apk lib/armeabi-v7a/libmicrowakeword.so > "$RUNNER_TEMP/wake-engine.so"
           readelf -h "$RUNNER_TEMP/wake-engine.so" | grep -E 'Machine:.*ARM'
           grep -aFq 'nativeLastWindowMean' "$RUNNER_TEMP/wake-engine.so"
           grep -aFq 'nativeLastIgnoreWindows' "$RUNNER_TEMP/wake-engine.so"
@@ -121,15 +121,15 @@ jobs:
           grep -aFq 'Java_tom_friday_WebRtcVad_nativeProcess' "$RUNNER_TEMP/wake-engine.so"
           grep -aFq 'Java_tom_friday_WebRtcVad_nativeCreate' "$RUNNER_TEMP/wake-engine.so"
           grep -aFq 'Java_tom_friday_WebRtcVad_nativeDestroy' "$RUNNER_TEMP/wake-engine.so"
-          grep -F "versionCode='15'" dist/apk-info.txt
-          grep -F "versionName='0.8.2-alpha'" dist/apk-info.txt
-          unzip -Z1 dist/friday-0.8.2.apk | grep -Fx 'assets/licenses/libfvad-LICENSE.txt'
+          grep -F "versionCode='16'" dist/apk-info.txt
+          grep -F "versionName='0.8.3-alpha'" dist/apk-info.txt
+          unzip -Z1 dist/friday-0.8.3.apk | grep -Fx 'assets/licenses/libfvad-LICENSE.txt'
           for file in app/src/main/assets/wakeword/* app/src/main/assets/licenses/*; do
             entry="${file#app/src/main/}"
-            unzip -p dist/friday-0.8.2.apk "$entry" | cmp - "$file"
+            unzip -p dist/friday-0.8.3.apk "$entry" | cmp - "$file"
           done
-          unzip -Z1 dist/friday-0.8.2.apk | grep -Fx 'lib/armeabi-v7a/libtensorflowlite_jni.so'
-          unzip -p dist/friday-0.8.2.apk lib/armeabi-v7a/libtensorflowlite_jni.so > "$RUNNER_TEMP/tflite-jni.so"
+          unzip -Z1 dist/friday-0.8.3.apk | grep -Fx 'lib/armeabi-v7a/libtensorflowlite_jni.so'
+          unzip -p dist/friday-0.8.3.apk lib/armeabi-v7a/libtensorflowlite_jni.so > "$RUNNER_TEMP/tflite-jni.so"
           readelf -h "$RUNNER_TEMP/tflite-jni.so" | grep -E 'Machine:.*ARM'
           python3 - <<'PY'
           import hashlib, json, pathlib, zipfile
@@ -177,7 +177,7 @@ jobs:
               print("OWW NO RESIZE SMOKE OK:", name, result.shape)
           manifest = json.loads((root / "provenance.json").read_text())
           assert {m["name"]: (m["size"], m["sha256"]) for m in manifest["models"]} == expected
-          with zipfile.ZipFile("dist/friday-0.8.2.apk") as apk:
+          with zipfile.ZipFile("dist/friday-0.8.3.apk") as apk:
               libs = [n for n in apk.namelist() if n.startswith("lib/") and n.endswith(".so")]
               assert all(n.startswith("lib/armeabi-v7a/") for n in libs), libs
               assert not any("flex" in n.lower() or "tensorflowlite_gpu" in n.lower() or "onnxruntime" in n.lower() for n in libs), libs
@@ -194,11 +194,11 @@ jobs:
               for name in ("LICENSE-openwakeword.txt", "LICENSE-hey-friday.txt", "NOTICE-models.txt", "provenance.json"):
                   assert apk.read("assets/openwakeword/" + name) == (root / name).read_bytes(), name
           PY
-          (cd dist && sha256sum friday-0.8.2.apk > SHA256SUMS)
+          (cd dist && sha256sum friday-0.8.3.apk > SHA256SUMS)
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: friday-0.8.2-arm32
+          name: friday-0.8.3-arm32
           path: dist/
           if-no-files-found: error
           retention-days: 30

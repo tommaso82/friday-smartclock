@@ -15,9 +15,9 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 
-/** Owns three TFLite interpreters only while OWW is selected. */
+/** Owns three single-thread TFLite interpreters only while OWW is selected. */
 final class OpenWakeWordEngine implements WakeEngine,OpenWakeWordPipeline.Backend {
-    static final int EMBEDDING_THREADS=2,SMALL_MODEL_THREADS=1;
+    static final int THREADS=1;
     private MappedByteBuffer melModel,embModel,clsModel;
     private Interpreter melInterpreter,embInterpreter,clsInterpreter;
     private ByteBuffer melIn,melOut,embIn,embOut,clsIn,clsOut;
@@ -31,10 +31,9 @@ final class OpenWakeWordEngine implements WakeEngine,OpenWakeWordPipeline.Backen
             melModel=map(context,"openwakeword/melspectrogram.tflite");
             embModel=map(context,"openwakeword/embedding_model.tflite");
             clsModel=map(context,WakeOptions.owwAsset(selected));
-            // 2 threads on the unified 64-node XNNPACK embedding graph; 1 thread on tiny fragmented MEL/classifier graphs.
-            melInterpreter=new Interpreter(melModel,options(SMALL_MODEL_THREADS));
-            embInterpreter=new Interpreter(embModel,options(EMBEDDING_THREADS));
-            clsInterpreter=new Interpreter(clsModel,options(SMALL_MODEL_THREADS));
+            melInterpreter=new Interpreter(melModel,options(THREADS));
+            embInterpreter=new Interpreter(embModel,options(THREADS));
+            clsInterpreter=new Interpreter(clsModel,options(THREADS));
             melInterpreter.allocateTensors();embInterpreter.allocateTensors();
             if(!Arrays.equals(melInterpreter.getInputTensor(0).shape(),new int[]{1,1760}))
                 throw new IllegalArgumentException("OWW mel input shape");
@@ -62,7 +61,7 @@ final class OpenWakeWordEngine implements WakeEngine,OpenWakeWordPipeline.Backen
             check(clsInterpreter.getOutputTensor(0),1,"classifier output");
             if(!Arrays.equals(clsInterpreter.getOutputTensor(0).shape(),new int[]{1,1}))
                 throw new IllegalArgumentException("OWW classifier output shape");
-            summary="engine=openwakeword threshold="+cutoff+" effective_threshold="+cutoff+" patience="+patience+" threads="+EMBEDDING_THREADS+" emb_frames="+frames;
+            summary="engine=openwakeword threshold="+cutoff+" effective_threshold="+cutoff+" patience="+patience+" threads="+THREADS+" emb_frames="+frames;
             pipeline=new OpenWakeWordPipeline(this,frames,cutoff,patience);
         }catch(Exception|LinkageError e){close();throw e;}
     }

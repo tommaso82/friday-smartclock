@@ -26,7 +26,7 @@ import javax.net.ssl.SSLSocketFactory;
 
 /** One socket per conversation. Persistent mode consumes only authorized FrameBus PCM; legacy owns its recorder. */
 final class GeminiLiveClient implements VoiceSession {
-    private static final int RATE=16000, OUTPUT_RATE=24000;
+    private static final int RATE=16000, OUTPUT_RATE=24000, PLAYBACK_BUFFER_BYTES=24000, PLAYBACK_PREBUFFER_BYTES=7680;
     private static final long SESSION_MS=8*60_000L;
     private final Context context;
     private final String key,model,voiceName,wakeModel,persona,personaSource;
@@ -611,13 +611,18 @@ final class GeminiLiveClient implements VoiceSession {
         socket.json(new JSONObject().put("toolResponse",new JSONObject().put("functionResponses",responses)));
     }
     private TurnPolicy.TurnSignals play(Socket socket,JSONObject first,boolean isFollowUp) throws Exception{
-        AudioTrack track=null;long frames=0;boolean complete=false;
+        AudioTrack track=null;long frames=0;int prebufferTarget=0,prebuffered=0;boolean playing=false,complete=false;
         long deadline=SystemClock.elapsedRealtime()+90000;
         try{
             JSONObject msg=first;
             while(!cancelled){
                 socket.checkTransport();
-                if(msg.has("toolCall")){handleTools(socket,msg.optJSONObject("toolCall"));deadline=Math.min(sessionDeadline,SystemClock.elapsedRealtime()+90000);}
+                if(msg.has("toolCall")){
+                    if(track!=null&&!playing&&frames>0){
+                        state("Sto rispondendo…");event("playback_started","PCM 24000");track.play();playing=true;
+                    }
+                    handleTools(socket,msg.optJSONObject("toolCall"));deadline=Math.min(sessionDeadline,SystemClock.elapsedRealtime()+90000);
+                }
                 JSONObject c=msg.optJSONObject("serverContent");
                 if(c!=null){
                     JSONObject turn=c.optJSONObject("modelTurn");
@@ -633,18 +638,31 @@ final class GeminiLiveClient implements VoiceSession {
                         if(track==null){
                             int min=AudioTrack.getMinBufferSize(OUTPUT_RATE,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
                             if(min<=0)throw new IOException("Speaker buffer unavailable");
+                            int bufferBytes=Math.max(min,PLAYBACK_BUFFER_BYTES);
+                            // Pre-fill at most half the track buffer so WRITE_BLOCKING cannot block before play().
+                            prebufferTarget=(Math.min(bufferBytes/2,PLAYBACK_PREBUFFER_BYTES)&~1);
                             track=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                                     .setAudioFormat(new AudioFormat.Builder().setSampleRate(OUTPUT_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                                    .setBufferSizeInBytes(Math.max(min,12000)).setTransferMode(AudioTrack.MODE_STREAM).build();
+                                    .setBufferSizeInBytes(bufferBytes).setTransferMode(AudioTrack.MODE_STREAM).build();
                             if(track.getState()!=AudioTrack.STATE_INITIALIZED)throw new IOException("Speaker unavailable");
-                            track.play();event("playback_started","PCM 24000");state("Sto rispondendo…");
                         }
                         for(int offset=0;offset<audio.length&&!cancelled;){
                             socket.checkTransport();
                             if(SystemClock.elapsedRealtime()>deadline)throw new IOException("Playback timeout");
-                            int written=track.write(audio,offset,Math.min(1920,audio.length-offset),AudioTrack.WRITE_BLOCKING);
+                            int maxChunk=playing?1920:Math.min(1920,prebufferTarget-prebuffered);
+                            if(!playing&&maxChunk<=0){
+                                state("Sto rispondendo…");event("playback_started","PCM 24000");track.play();playing=true;
+                                maxChunk=1920;
+                            }
+                            int written=track.write(audio,offset,Math.min(maxChunk,audio.length-offset),AudioTrack.WRITE_BLOCKING);
                             if(written<=0||written%2!=0)throw new IOException("Speaker write failed: "+written);
                             offset+=written;frames+=written/2;
+                            if(!playing){
+                                prebuffered+=written;
+                                if(prebuffered>=prebufferTarget){
+                                    state("Sto rispondendo…");event("playback_started","PCM 24000");track.play();playing=true;
+                                }
+                            }
                         }
                     }
                     if(c.optBoolean("interrupted"))throw new IOException("Gemini interrupted");
@@ -654,6 +672,9 @@ final class GeminiLiveClient implements VoiceSession {
                 msg=socket.next(deadline);
             }
             if(track!=null&&!cancelled&&complete){
+                if(!playing&&frames>0){
+                    state("Sto rispondendo…");event("playback_started","PCM 24000");track.play();playing=true;
+                }
                 long drain=SystemClock.elapsedRealtime()+5000;
                 while(!cancelled&&(track.getPlaybackHeadPosition()&0xffffffffL)<frames){
                     socket.checkTransport();
